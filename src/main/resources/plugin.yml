@@ -26,6 +26,7 @@ permissions:
         plotme.use.home: true
         plotme.use.info: true
         plotme.use.biome: true
+        plotme.use.add: true
         plotme.use.trust: true
         plotme.use.like: true
         plotme.use.clear: true
@@ -59,6 +60,10 @@ permissions:
         plotme.admin.deny: true
         plotme.admin.bypassdeny: true
         plotme.admin.buildanywhere: true
+        plotme.buildanywhere: true
+        plotme.admin.protect: true
+        plotme.admin.trust: true
+        plotme.admin.inactive: true
         plotme.admin.reload: true
         plotme.admin.middle: true
         plotme.admin.flag: true

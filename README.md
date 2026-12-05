@@ -6,7 +6,7 @@ WorldCretornica/PlotMe-Core, modernized for current Minecraft and merged
 with the (also abandoned) PlotMe-DefaultGenerator so the whole plot system
 ships as a single jar.
 
-Status: **v1.0.2** (Paper 1.21.4 / Java 21). See [Releases](https://github.com/Melocet/PlotMe/releases) for the full changelog.
+Status: **v1.0.3** (Paper 1.21.4+ / Java 21). See [Releases](https://github.com/Melocet/PlotMe/releases) for the full changelog.
 
 Features
 --------
@@ -16,6 +16,9 @@ Features
 - Manual plot merging with configurable cluster cap + permission tiers
 - `/plotme dispose` restores the road grid with exact chunk-gen pattern parity
 - Per-plot flag system (`/plotme flag <name> [value]`)
+- `/plotme inactive [days] [radius]`: plots whose owner hasn't been on for a
+  while, nearest first, with a confirmed bulk reset; `/plotme info` shows when
+  the owner was last seen
 - Web-map markers for **BlueMap** and **squaremap** (facade pattern, both
   hooks auto-disable cleanly when the backing plugin isn't installed)
 - Colorized chat with `[PlotMe]` prefix; legacy plain-text mode via
@@ -50,7 +53,8 @@ Setup
 
 Block keys in `worlds.<world>` accept either modern Material names
 (`OAK_PLANKS`, `QUARTZ_SLAB`) or the legacy `<id>[:<data>]` form (`5`,
-`44:7`) so configs from older PlotMe installs keep working.
+`44:7`) so configs from older PlotMe installs keep working. The same goes for
+`ProtectedBlocks` and `PreventedItems` (`54` covers chests, `'351:15'` bone meal).
 
 Key config flags (`plugins/PlotMe/config.yml`)
 ----------------------------------------------

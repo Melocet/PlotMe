@@ -65,7 +65,7 @@ public class CmdTP extends PlotCommand {
                                 player.sendMessage(C("MsgNoPlotWorldSetup"));
                                 return true;
                             }
-                            Location location = manager.getPlotHome(id2, player.getWorld());
+                            Location location = manager.getPlotHome(id2, world);
                             Plot plot = manager.getPlotById(id2, world);
                             PlotTeleportEvent event = new PlotTeleportEvent(plot, player, location, id2);
                             plugin.getEventBus().post(event);

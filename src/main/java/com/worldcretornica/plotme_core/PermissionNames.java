@@ -36,6 +36,7 @@ public class PermissionNames {
     public static final String ADMIN_DONE = "PlotMe.admin.done";
     public static final String ADMIN_ADD = "PlotMe.admin.add";
     public static final String ADMIN_EXPIRED = "PlotMe.admin.expired";
+    public static final String ADMIN_INACTIVE = "plotme.admin.inactive";
     public static final String ADMIN_CLEAR = "PlotMe.admin.clear";
     public static final String ADMIN_CLAIM_OTHER = "PlotMe.admin.claim.other";
     public static final String ADMIN_WEANYWHERE = "PlotMe.weanywhere";

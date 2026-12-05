@@ -16,7 +16,7 @@ public record PlotId(int x, int z) {
      * @return true if the id is valid, false otherwise
      */
     public static boolean isValidID(String id) {
-        String[] coords = id.split(";");
+        String[] coords = id.split(";", -1);
         if (coords.length == 2) {
             try {
                 Integer.parseInt(coords[0]);

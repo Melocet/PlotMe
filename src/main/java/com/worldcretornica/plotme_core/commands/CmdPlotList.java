@@ -35,7 +35,7 @@ public class CmdPlotList extends PlotCommand {
                     }
                     uuid = offlinePlayer.getUniqueId();
                     if (args.length == 3) {
-                        page = Integer.parseInt(args[2]);
+                        page = page(args[2]);
                     }
                 } else {
                     uuid = player.getUniqueId();
@@ -43,7 +43,12 @@ public class CmdPlotList extends PlotCommand {
 
                 // Get plots of that player
                 List<List<Plot>> partition = ListPartition.partition(plugin.getSqlManager().getPlayerPlots(uuid), 5);
-                player.sendMessage("§ePlot List" + " §7(§f" + page + "§7/§f" + partition.size() + "§7) : §r");
+                page = clampPage(page, partition.size());
+                player.sendMessage("§ePlot List" + " §7(§f" + page + "§7/§f" + Math.max(1, partition.size()) + "§7) : §r");
+                if (partition.isEmpty()) {
+                    player.sendMessage("§7No plots.");
+                    return true;
+                }
                 for (Plot plot : partition.get(page - 1)) {
                     player.sendMessage("§ePlot ID: §b" + plot.getId().getID() + "§eWorld: §b" + plot.getWorld().getName() + "§r");
 

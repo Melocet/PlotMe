@@ -25,7 +25,11 @@ public class CmdBiomes extends PlotCommand {
                 int page = 1;
                 List<List<String>> partition = ListPartition.partition(serverBridge.getBiomes(), 10);
                 if (args.length == 2) {
-                    page = Integer.parseInt(args[1]);
+                    page = page(args[1]);
+                }
+                page = clampPage(page, partition.size());
+                if (partition.isEmpty()) {
+                    return true;
                 }
 
                 player.sendMessage(C("WordBiomes") + " §7(§f" + page + "§7/§f" + partition.size() + "§7) : §r");

@@ -52,6 +52,7 @@ public class CmdClaim extends PlotCommand {
                 if (args.length == 2 && player.hasPermission(PermissionNames.ADMIN_CLAIM_OTHER)) {
                     if (args[1].length() > 16) {
                         player.sendMessage(C("InvalidCommandInput"));
+                        return true;
                     }
                     if (serverBridge.getPlayer(args[1]) == null) {
                         player.sendMessage(C("MsgNoPlayerFoundByName"));
@@ -90,7 +91,7 @@ public class CmdClaim extends PlotCommand {
                             }
                         } else {
                             player.sendMessage(
-                                    C("MsgNotEnoughBuy") + " " + C("WordMissing") + " §b" + serverBridge.getEconomy().get().format(price) + "§r");
+                                    C("MsgNotEnoughBuy") + " " + C("WordMissing") + " §b" + money(price) + "§r");
                             return true;
                         }
                     } else {
@@ -98,7 +99,7 @@ public class CmdClaim extends PlotCommand {
                     }
 
                     if (!event.isCancelled()) {
-                        Plot plot = manager.createPlot(id, world, player.getName(), player.getUniqueId(), pmi);
+                        Plot plot = manager.createPlot(id, world, futurePlotOwner.getName(), futurePlotOwner.getUniqueId(), pmi);
 
                         // Auto-link on claim is intentionally disabled. Merging is manual
                         // only: the owner must run /plotme merge <direction> explicitly.
@@ -109,7 +110,7 @@ public class CmdClaim extends PlotCommand {
                             player.sendMessage(
                                     C("MsgThisPlotYours") + " " + C("WordUse") + " §b/plotme home §r" + C("MsgToGetToIt"));
                         } else {
-                            player.sendMessage(C("MsgThisPlotIsNow") + " §b" + player.getName() + "§r. " + C("WordUse")
+                            player.sendMessage(C("MsgThisPlotIsNow") + " §b" + futurePlotOwner.getName() + "§r. " + C("WordUse")
                                     + " §b/plotme home §r" + C("MsgToGetToIt"));
                         }
                         // Audible confirmation on successful claim.

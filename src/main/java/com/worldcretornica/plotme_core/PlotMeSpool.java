@@ -4,7 +4,6 @@ import com.worldcretornica.plotme_core.api.IPlotMe_GeneratorManager;
 import com.worldcretornica.plotme_core.utils.ChunkEntry;
 import com.worldcretornica.plotme_core.utils.ClearEntry;
 
-import java.util.ArrayDeque;
 
 /**
  * Drives plot clears in small, bounded slices each tick so a big plot
@@ -13,29 +12,18 @@ import java.util.ArrayDeque;
  * populates {@link ClearEntry#chunkqueue} once with one {@link ChunkEntry}
  * per chunk overlapping the plot; this runnable then drains that queue.
  *
- * Tick budget:
- *  - We pop entries until we have either set ~{@link #MAX_BLOCKS_PER_TICK}
- *    blocks or spent ~{@link #MAX_NANOS_PER_TICK} nanoseconds in this tick.
- *  - We always run at least one entry per tick so single-entry queues
- *    still drain even if their estimate is huge.
- *  - Progression stays deterministic and pause-safe: when the budget
- *    runs out we just return and the next tick picks up where we left
- *    off, no per-tick reordering, no partial chunk state.
+ * Tick budget: each run spends at most ~{@link #MAX_NANOS_PER_TICK}. A chunk is cleared in
+ * resumable 16-high slices ({@link ChunkEntry#step}), so even a fully built 50x50 plot never
+ * stalls a tick; the chunk stays at the head of the queue until it is finished. At least one
+ * slice runs per call so the clear always makes progress.
  */
 public class PlotMeSpool implements Runnable {
 
-    public static ArrayDeque<ClearEntry> clearList = new ArrayDeque<>();
+    /** Plots waiting to be cleared. Read off the main thread too (the /plotme auto search). */
+    public static final java.util.concurrent.ConcurrentLinkedDeque<ClearEntry> clearList = new java.util.concurrent.ConcurrentLinkedDeque<>();
 
-    /**
-     * Soft budget per tick. Once we've set this many blocks (estimated)
-     * we stop draining for this tick. Tuned so a typical 32×32 plot
-     * (~4 chunks, ~1.5M blocks across the full Y range) finishes inside
-     * ~30 ticks at the 2-tick spool interval.
-     */
-    private static final int MAX_BLOCKS_PER_TICK = 4096 * 16;
-
-    /** Hard time cap: if a chunk turns out to be expensive we bail early. */
-    private static final long MAX_NANOS_PER_TICK = 25_000_000L; // 25 ms
+    /** Time per run; chunks are cleared in resumable 16-high slices, so this is a real cap. */
+    private static final long MAX_NANOS_PER_TICK = 10_000_000L; // 10 ms
 
     private final PlotMe_Core plugin;
 
@@ -50,7 +38,6 @@ public class PlotMeSpool implements Runnable {
         }
 
         final long deadline = System.nanoTime() + MAX_NANOS_PER_TICK;
-        int blocksThisTick = 0;
         boolean ranAtLeastOne = false;
 
         while (!clearList.isEmpty()) {
@@ -76,7 +63,7 @@ public class PlotMeSpool implements Runnable {
                 IPlotMe_GeneratorManager genmanager =
                         PlotMeCoreManager.getInstance().getGenManager(first.getPlot().getWorld());
                 if (first.getReason().equals(ClearReason.Clear)) {
-                    genmanager.adjustPlotFor(first.getPlot(), true, false, false);
+                    genmanager.adjustPlotFor(first.getPlot(), true, first.getPlot().isProtected(), first.getPlot().isForSale());
                 } else {
                     genmanager.adjustPlotFor(first.getPlot(), false, false, false);
                 }
@@ -92,21 +79,17 @@ public class PlotMeSpool implements Runnable {
                 continue;
             }
 
-            // Run one chunk. We always run at least one per tick so
-            // we make forward progress even when the estimate exceeds
-            // the budget.
-            if (ranAtLeastOne && (blocksThisTick >= MAX_BLOCKS_PER_TICK
-                    || System.nanoTime() >= deadline)) {
+            // Work on the current chunk slice by slice until the time is up; it stays at
+            // the head of the queue until it is finished. At least one slice per run.
+            if (ranAtLeastOne && System.nanoTime() >= deadline) {
                 return;
             }
-
-            ChunkEntry next = first.chunkqueue.poll();
-            next.run();
-            blocksThisTick += next.getEstimatedBlocks();
+            ChunkEntry next = first.chunkqueue.peek();
+            if (next.step(deadline)) {
+                first.chunkqueue.poll();
+            }
             ranAtLeastOne = true;
-
-            if (blocksThisTick >= MAX_BLOCKS_PER_TICK
-                    || System.nanoTime() >= deadline) {
+            if (System.nanoTime() >= deadline) {
                 return;
             }
         }

@@ -54,6 +54,10 @@ public class CmdFlag extends PlotCommand {
 
     @Override
     public boolean execute(ICommandSender sender, String[] args) {
+        // The dispatcher passes the whole command line, so args[0] is "flag" itself.
+        if (args.length > 0) {
+            args = java.util.Arrays.copyOfRange(args, 1, args.length);
+        }
         if (!(sender instanceof IPlayer)) {
             sender.sendMessage("§cFlags can only be managed in-game.");
             return true;

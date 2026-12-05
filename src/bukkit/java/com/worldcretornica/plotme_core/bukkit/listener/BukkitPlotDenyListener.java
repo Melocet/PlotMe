@@ -18,6 +18,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.vehicle.VehicleMoveEvent;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -141,6 +143,45 @@ public class BukkitPlotDenyListener implements Listener {
                 if (plot.isDenied(player.getUniqueId())) {
                     player.setLocation(manager.getPlotHome(plot.getId(), player.getWorld()));
                 }
+            }
+        }
+    }
+
+    /** True when the player is denied from the plot at {@code to} (owners and bypass never are). */
+    private boolean deniedAt(org.bukkit.entity.Player player, org.bukkit.Location to) {
+        if (to == null || player.hasPermission(PermissionNames.ADMIN_BYPASSDENY)) {
+            return false;
+        }
+        Location location = BukkitUtil.adapt(to);
+        if (!manager.isPlotWorld(location)) {
+            return false;
+        }
+        Plot plot = manager.getPlot(location);
+        return plot != null && !plot.getOwnerId().equals(player.getUniqueId()) && plot.isDenied(player.getUniqueId());
+    }
+
+    /** Teleports have their own event, so ender pearls, chorus fruit and /tpa need this check too. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPlayerTeleport(PlayerTeleportEvent event) {
+        if (deniedAt(event.getPlayer(), event.getTo())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(plugin.getAPI().C("MsgYouAreDenied"));
+        }
+    }
+
+    /** Riding (horse, boat, minecart) doesn't fire PlayerMoveEvent for the rider. */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onVehicleMove(VehicleMoveEvent event) {
+        if (event.getFrom().getBlockX() == event.getTo().getBlockX() && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) {
+            return;
+        }
+        for (org.bukkit.entity.Entity passenger : event.getVehicle().getPassengers()) {
+            if (passenger instanceof org.bukkit.entity.Player rider && deniedAt(rider, event.getTo())) {
+                event.getVehicle().eject();
+                event.getVehicle().setVelocity(new org.bukkit.util.Vector());
+                rider.teleport(event.getFrom());
+                rider.sendMessage(plugin.getAPI().C("MsgYouAreDenied"));
+                return;
             }
         }
     }

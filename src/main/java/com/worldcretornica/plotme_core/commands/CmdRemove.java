@@ -79,8 +79,7 @@ public class CmdRemove extends PlotCommand {
                                         return true;
                                     }
                                 } else {
-                                    player.sendMessage(C("MsgNotEnoughRemove") + " " + C("WordMissing") + " §b" + serverBridge.getEconomy().get()
-                                            .format(
+                                    player.sendMessage(C("MsgNotEnoughRemove") + " " + C("WordMissing") + " §b" + money(
                                                     price) + "§r");
                                     return true;
                                 }
@@ -92,8 +91,7 @@ public class CmdRemove extends PlotCommand {
                                 } else {
                                     plot.removeMembers(allowed);
                                 }
-                                player.sendMessage("§b" + args[1] + "§r " + C("WordRemoved") + ". §b" + serverBridge.getEconomy().get().format
-                                                (price) + "§r");
+                                player.sendMessage("§b" + args[1] + "§r " + C("WordRemoved") + ". §b" + money(price) + "§r");
                                 plugin.getSqlManager().savePlot(plot);
 
                                 if (isAdvancedLogging()) {

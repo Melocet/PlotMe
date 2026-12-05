@@ -311,17 +311,17 @@ public class PlotMe_Core {
     }
 
     public boolean isPlotLocked(PlotId id) {
-        if (PlotMeSpool.clearList.isEmpty()) {
-            return false;
-        } else {
-            for (ClearEntry clearEntry : PlotMeSpool.clearList) {
-                if (clearEntry.getPlot().getId().equals(id)) {
-                    return true;
-                }
+        return isPlotLocked(null, id);
+    }
+
+    /** True while the plot at {@code id} (in {@code world}, or any world when null) is queued for clearing. */
+    public boolean isPlotLocked(IWorld world, PlotId id) {
+        for (ClearEntry clearEntry : PlotMeSpool.clearList) {
+            Plot plot = clearEntry.getPlot();
+            if (plot.getId().equals(id) && (world == null || world.equals(plot.getWorld()))) {
+                return true;
             }
-
         }
-
         return false;
     }
 

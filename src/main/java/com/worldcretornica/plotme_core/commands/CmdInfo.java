@@ -54,6 +54,7 @@ public class CmdInfo extends PlotCommand {
                                         .getBiome()));
                 player.sendMessage("§eLikes: §b" + plot.getLikes() + "§r");
                 player.sendMessage("§eCreated: §b" + plot.getCreatedDate() + "§r");
+                player.sendMessage("§eOwner last seen: §b" + com.worldcretornica.plotme_core.OwnerActivity.describe(plot) + "§r");
                 final String neverExpire = C("InfoExpire") + ": " + C("WordNever");
                 if (plot.getExpiredDate() == null) {
                     if (plot.isFinished()) {

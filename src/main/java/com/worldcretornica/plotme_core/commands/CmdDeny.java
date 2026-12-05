@@ -84,7 +84,7 @@ public class CmdDeny extends PlotCommand {
                                 }
                             } else {
                                 player.sendMessage(
-                                        C("MsgNotEnoughDeny") + " " + C("WordMissing") + " " + serverBridge.getEconomy().get().format(price));
+                                        C("MsgNotEnoughDeny") + " " + C("WordMissing") + " " + money(price));
                                 return true;
                             }
                         } else {

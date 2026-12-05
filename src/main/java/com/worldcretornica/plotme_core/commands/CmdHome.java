@@ -115,7 +115,7 @@ public class CmdHome extends PlotCommand {
                                         }
                                     } else {
                                         player.sendMessage(
-                                                C("MsgNotEnoughTp") + " " + C("WordMissing") + " §b" + serverBridge.getEconomy().get().format(price) + "§r");
+                                                C("MsgNotEnoughTp") + " " + C("WordMissing") + " §b" + money(price) + "§r");
                                         return true;
                                     }
                                 } else {
@@ -126,7 +126,7 @@ public class CmdHome extends PlotCommand {
                                     player.teleport(event.getHomeLocation(), plugin);
 
                                     if (price != 0) {
-                                        player.sendMessage("§a" + serverBridge.getEconomy().get().format(price) + "§r");
+                                        player.sendMessage("§a" + money(price) + "§r");
                                     }
                                 }
                                 return true;

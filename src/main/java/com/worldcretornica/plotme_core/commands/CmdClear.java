@@ -64,7 +64,7 @@ public class CmdClear extends PlotCommand {
                                 }
                             } else {
                                 player.sendMessage(
-                                        C("MsgNotEnoughClear") + " " + C("WordMissing") + " §b" + serverBridge.getEconomy().get().format(price) + "§r");
+                                        C("MsgNotEnoughClear") + " " + C("WordMissing") + " §b" + money(price) + "§r");
                                 return true;
                             }
                         } else {

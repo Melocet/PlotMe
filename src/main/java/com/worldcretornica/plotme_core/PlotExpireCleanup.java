@@ -18,7 +18,7 @@ public class PlotExpireCleanup implements Runnable {
         int i = 0;
         for (IWorld world : PlotMeCoreManager.getInstance().getPlotMaps().keySet()) {
             if (PlotMeCoreManager.getInstance().getMap(world).getDaysToExpiration() == 0) {
-                break;
+                continue; // this world never expires; the others still might
             }
             for (final Plot plot : plugin.getSqlManager().getExpiredPlots(world)) {
                 if (!plot.isProtected()) {

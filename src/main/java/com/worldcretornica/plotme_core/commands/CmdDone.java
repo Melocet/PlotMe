@@ -38,16 +38,17 @@ public class CmdDone extends PlotCommand {
                                 player.sendMessage(C("MsgUnmarkFinished"));
 
                                 if (isAdvancedLogging()) {
-                                    serverBridge.getLogger().info(name + " " + C("WordMarked") + " " + plot.getId() + " " + C("WordFinished"));
+                                    serverBridge.getLogger().info(name + " " + C("WordMarked") + " " + plot.getId() + " " + C("WordUnfinished"));
                                 }
                             } else {
                                 plot.setFinished(true);
                                 player.sendMessage(C("MsgMarkFinished"));
 
                                 if (isAdvancedLogging()) {
-                                    serverBridge.getLogger().info(name + " " + C("WordMarked") + " " + plot.getId() + " " + C("WordUnfinished"));
+                                    serverBridge.getLogger().info(name + " " + C("WordMarked") + " " + plot.getId() + " " + C("WordFinished"));
                                 }
                             }
+                            plugin.getSqlManager().savePlot(plot);
                         }
                     }
                 } else {

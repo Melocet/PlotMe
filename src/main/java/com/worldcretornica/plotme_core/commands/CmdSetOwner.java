@@ -25,7 +25,8 @@ public class CmdSetOwner extends PlotCommand {
             return true;
         }
         if (args[1].length() > 16) {
-            throw new IllegalArgumentException(C("InvalidCommandInput"));
+            sender.sendMessage(C("InvalidCommandInput"));
+            return true;
         }
         IPlayer player = (IPlayer) sender;
         IWorld world = player.getWorld();
@@ -48,13 +49,16 @@ public class CmdSetOwner extends PlotCommand {
                 plugin.getEventBus().post(event);
 
                 if (!event.isCancelled()) {
-                    plot.setForSale(false);
-                    plot.resetExpire(pmi.getDaysToExpiration());
-                    plot.setOwner(newOwner.getName());
-                    plot.setOwnerId(newOwner.getUniqueId());
-                    plugin.getSqlManager().savePlot(plot);
+                    // A merged group has one owner, so the whole group changes hands.
+                    for (Plot member : manager.getMergedCluster(plot)) {
+                        member.setForSale(false);
+                        member.resetExpire(pmi.getDaysToExpiration());
+                        member.setOwner(newOwner.getName());
+                        member.setOwnerId(newOwner.getUniqueId());
+                        plugin.getSqlManager().savePlot(member);
+                    }
                     manager.setOwnerSign(plot);
-                    player.sendMessage(C("MsgOwnerChangedTo") + " §b" + newOwner + "§r");
+                    player.sendMessage(C("MsgOwnerChangedTo") + " §b" + newOwner.getName() + "§r");
                 }
             } else {
                 player.sendMessage("§cThis person already owns this plot!"); //TODO add caption for this

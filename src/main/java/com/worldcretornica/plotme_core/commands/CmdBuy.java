@@ -32,6 +32,10 @@ public class CmdBuy extends PlotCommand {
                 if (player.hasPermission(PermissionNames.USER_BUY)) {
                     Plot plot = manager.getPlot(player.getLocation());
 
+                    if (plot != null && !plot.getMergedWith().isEmpty()) {
+                        player.sendMessage("§cMerged plots can't be bought or sold.");
+                        return true;
+                    }
                     if (plot != null) {
                         if (plot.isForSale()) {
                             String buyer = player.getName();
@@ -68,7 +72,7 @@ public class CmdBuy extends PlotCommand {
                                                     for (IPlayer onlinePlayers : serverBridge.getOnlinePlayers()) {
                                                         if (onlinePlayers.getName().equals(oldOwner)) {
                                                             onlinePlayers.sendMessage(C("WordPlot") + " §b" + plot.getId() + "§r "
-                                                                    + C("SoldTo", buyer) + "§a" + serverBridge.getEconomy().get().format(cost) + "§r");
+                                                                    + C("SoldTo", buyer) + "§a" + money(cost) + "§r");
                                                             break;
                                                         }
                                                     }
@@ -91,7 +95,7 @@ public class CmdBuy extends PlotCommand {
                                                 manager.adjustWall(plot, true);
                                                 manager.removeSellSign(plot);
                                                 manager.setOwnerSign(plot);
-                                                player.sendMessage(C("PlotBought", serverBridge.getEconomy().get().format(cost)));
+                                                player.sendMessage(C("PlotBought", money(cost)));
 
                                                 if (isAdvancedLogging()) {
                                                     plugin.getLogger()

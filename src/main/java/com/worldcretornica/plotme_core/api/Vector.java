@@ -47,15 +47,15 @@ public class Vector implements Comparable<Vector> {
     }
 
     public int getBlockX() {
-        return (int) Math.round(x);
+        return (int) Math.floor(x);
     }
 
     public int getBlockY() {
-        return (int) Math.round(y);
+        return (int) Math.floor(y);
     }
 
     public int getBlockZ() {
-        return (int) Math.round(z);
+        return (int) Math.floor(z);
     }
 
     public double lengthSquared() {

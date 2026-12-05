@@ -36,7 +36,7 @@ public abstract class Database {
      */
     private static final long FLUSH_PERIOD_TICKS = 20L * 5L;
 
-    public final ConcurrentHashMap<IWorld, HashMap<PlotId, Plot>> plots = new ConcurrentHashMap<>();
+    public final ConcurrentHashMap<IWorld, Map<PlotId, Plot>> plots = new ConcurrentHashMap<>();
     final PlotMe_Core plugin;
     public long nextPlotId = 1;
     Connection connection;
@@ -55,9 +55,10 @@ public abstract class Database {
     private int flushTaskId = -1;
 
     /**
-     * Guards the actual JDBC flush body so the periodic async flusher and an explicit
-     * {@link #flushNow()} call (e.g. from disable/reload) can never run concurrently
-     * against the same connection.
+     * Guards every use of the shared JDBC {@link #connection}: the async flusher, deletes,
+     * the next-id counter, world loading and closing. A JDBC connection is not safe to use
+     * from two threads at once, and a commit from one caller must never commit another
+     * caller's half-finished write.
      */
     private final Object flushLock = new Object();
 
@@ -130,7 +131,7 @@ public abstract class Database {
      */
     public List<Plot> getPlots() {
         Vector<Plot> allPlots = new Vector<>();
-        for (HashMap<PlotId, Plot> plotIdPlotHashMap : plots.values()) {
+        for (Map<PlotId, Plot> plotIdPlotHashMap : plots.values()) {
             allPlots.addAll(plotIdPlotHashMap.values());
         }
         return allPlots;
@@ -141,6 +142,12 @@ public abstract class Database {
      * This will not close the connection if the connection is null.
      */
     public void closeConnection() {
+        synchronized (flushLock) {
+            closeConnectionLocked();
+        }
+    }
+
+    private void closeConnectionLocked() {
         if (connection != null) {
             try {
                 connection.close();
@@ -177,7 +184,7 @@ public abstract class Database {
      * @return number of plots in the world
      */
     public int getWorldPlotCount(IWorld world) {
-        HashMap<PlotId, Plot> worldPlots = plots.get(world);
+        Map<PlotId, Plot> worldPlots = plots.get(world);
         return worldPlots == null ? 0 : worldPlots.size();
     }
 
@@ -186,11 +193,15 @@ public abstract class Database {
      * @return number of plots in the world
      */
     public int getTotalPlotCount() {
-        return plots.size();
+        int n = 0;
+        for (Map<PlotId, Plot> worldPlots : plots.values()) {
+            n += worldPlots.size();
+        }
+        return n;
     }
 
     public int getPlotCount(IWorld world, final UUID uuid) {
-        HashMap<PlotId, Plot> worldPlots = plots.get(world);
+        Map<PlotId, Plot> worldPlots = plots.get(world);
         if (worldPlots == null) return 0;
         return (int) worldPlots.values().stream()
                 .filter(plot -> plot.getOwnerId().equals(uuid))
@@ -274,15 +285,18 @@ public abstract class Database {
      * dirty marker, we only sometimes write twice).
      */
     private void drainDirtySet() {
-        if (dirtyPlots.isEmpty()) {
-            return;
-        }
+        // The lock is taken per plot so the main thread (claims, deletes) never waits for a
+        // whole batch. An empty pass still takes it once: a flusher tick that already emptied
+        // the set may be mid-write, and flushNow() on disable must wait for it.
         synchronized (flushLock) {
-            for (PlotKey key : dirtyPlots) {
+            // wait for any write in progress
+        }
+        for (PlotKey key : dirtyPlots) {
+            synchronized (flushLock) {
                 // Remove first so a concurrent mutation that re-marks the plot
                 // between this point and the write survives into the next flush.
                 dirtyPlots.remove(key);
-                HashMap<PlotId, Plot> worldPlots = plots.get(key.world);
+                Map<PlotId, Plot> worldPlots = plots.get(key.world);
                 if (worldPlots == null) {
                     continue;
                 }
@@ -294,45 +308,84 @@ public abstract class Database {
                 }
                 try {
                     writePlotBatched(plot);
-                } catch (SQLException e) {
+                } catch (Exception e) {
+                    // Undo this plot's pending deletes so a later commit can't make them
+                    // permanent, and try the plot again on the next tick.
+                    try {
+                        Connection conn = getConnection();
+                        if (conn != null) {
+                            conn.rollback();
+                        }
+                    } catch (SQLException rollbackEx) {
+                        plugin.getLogger().severe("Rollback failed: " + rollbackEx.getMessage());
+                    }
+                    dirtyPlots.add(key);
                     plugin.getLogger().severe("Async flush failed for plot " + plot.getInternalID()
-                            + " in world " + key.world.getName() + ": " + e.getMessage());
-                    plugin.getLogger().severe("Error Code: " + e.getErrorCode());
-                    plugin.getLogger().severe("SQLState: " + e.getSQLState());
+                            + " in world " + key.world.getName() + ", retrying next flush: " + e);
+                    if (e instanceof SQLException sql) {
+                        plugin.getLogger().severe("Error Code: " + sql.getErrorCode() + ", SQLState: " + sql.getSQLState());
+                        dropBrokenConnection();
+                    }
+                    return; // one failure per pass; the rest wait for the next tick
                 }
             }
         }
     }
 
+    /** After a failed write: if the connection is dead, close it so the next use reconnects. */
+    private void dropBrokenConnection() {
+        try {
+            if (connection != null && !connection.isValid(2)) {
+                try {
+                    connection.close();
+                } catch (SQLException ignored) {
+                    // already broken
+                }
+                connection = null;
+            }
+        } catch (SQLException ignored) {
+            connection = null;
+        }
+    }
+
     private void addPlotToCache(Plot plot) {
-        plots.computeIfAbsent(plot.getWorld(), w -> new HashMap<>()).put(plot.getId(), plot);
+        plots.computeIfAbsent(plot.getWorld(), w -> new ConcurrentHashMap<>()).put(plot.getId(), plot);
     }
 
     public boolean deletePlot(Plot plot) {
-        // Drop any pending dirty marker for this plot so the async flusher doesn't
-        // race and re-insert the row we're about to delete.
-        dirtyPlots.remove(new PlotKey(plot.getWorld(), plot.getId()));
-        deletePlotFromStorage(plot);
-        return deletePlotFromCache(plot);
-
-    }
-
-    private boolean deletePlotFromCache(Plot plot) {
-        HashMap<PlotId, Plot> worldPlots = plots.get(plot.getWorld());
-        if (worldPlots != null) worldPlots.remove(plot.getId());
+        // Under the lock, so a flush that already picked this plot up finishes first and
+        // can't write the row back after we delete it.
+        synchronized (flushLock) {
+            dirtyPlots.remove(new PlotKey(plot.getWorld(), plot.getId()));
+            deletePlotFromCache(plot);
+            deletePlotFromStorage(plot);
+        }
         return true;
     }
 
+    private void deletePlotFromCache(Plot plot) {
+        Map<PlotId, Plot> worldPlots = plots.get(plot.getWorld());
+        if (worldPlots != null) {
+            worldPlots.remove(plot.getId(), plot);
+        }
+    }
+
     private void deletePlotFromStorage(Plot plot) {
-        deleteAllFrom(plot.getInternalID(), "plotmecore_allowed");
-        deleteAllFrom(plot.getInternalID(), "plotmecore_denied");
-        deleteAllFrom(plot.getInternalID(), "plotmecore_metadata");
-        deleteAllFrom(plot.getInternalID(), "plotmecore_likes");
-        deleteAllFrom(plot.getInternalID(), "plotmecore_merged");
-        deleteAllFrom(plot.getInternalID(), "plotmecore_plots");
+        deleteAllFromLocked(plot.getInternalID(), "plotmecore_allowed");
+        deleteAllFromLocked(plot.getInternalID(), "plotmecore_denied");
+        deleteAllFromLocked(plot.getInternalID(), "plotmecore_metadata");
+        deleteAllFromLocked(plot.getInternalID(), "plotmecore_likes");
+        deleteAllFromLocked(plot.getInternalID(), "plotmecore_merged");
+        deleteAllFromLocked(plot.getInternalID(), "plotmecore_plots");
     }
 
     public void deleteAllFrom(final long internalID, final String table) {
+        synchronized (flushLock) {
+            deleteAllFromLocked(internalID, table);
+        }
+    }
+
+    private void deleteAllFromLocked(final long internalID, final String table) {
         try (Statement statement = getConnection().createStatement()) {
             statement.execute("DELETE FROM " + table + " WHERE plot_id = " + internalID);
             getConnection().commit();
@@ -354,7 +407,7 @@ public abstract class Database {
 
     public List<Plot> getPlayerPlots(final UUID uuid) {
         ArrayList<Plot> filter = new ArrayList<>();
-        for (HashMap<PlotId, Plot> plotIdPlotHashMap : plots.values()) {
+        for (Map<PlotId, Plot> plotIdPlotHashMap : plots.values()) {
             for (Plot plot : plotIdPlotHashMap.values()) {
                 if (plot.getOwnerId().equals(uuid)) {
                     filter.add(plot);
@@ -372,7 +425,7 @@ public abstract class Database {
      * @return owned plots. unmodifiable.
      */
     public List<Plot> getOwnedPlots(final IWorld world, final UUID uuid) {
-        HashMap<PlotId, Plot> worldPlots = plots.get(world);
+        Map<PlotId, Plot> worldPlots = plots.get(world);
         if (worldPlots == null) return List.of();
         return worldPlots.values().stream()
                 .filter(plot -> plot.getOwnerId().equals(uuid) && plot.getWorld().equals(world))
@@ -384,8 +437,13 @@ public abstract class Database {
             @Override
             public void run() {
                 plugin.getLogger().info("Loading plots for world " + world.getName());
-                HashMap<PlotId, Plot> plots2 = getPlots(world);
-                plots.put(world, plots2);
+                Map<PlotId, Plot> plots2;
+                synchronized (flushLock) {
+                    plots2 = getPlots(world);
+                }
+                // Merge rather than replace: a plot claimed while the world was loading
+                // stays, and a stored plot wins over a claim on the same id.
+                plots.computeIfAbsent(world, w -> new ConcurrentHashMap<>()).putAll(plots2);
                 PlotWorldLoadEvent eventWorld = new PlotWorldLoadEvent(world, plots2.size());
                 plugin.getEventBus().post(eventWorld);
                 for (Plot plot : plots2.values()) {
@@ -396,8 +454,8 @@ public abstract class Database {
 
             }
 
-            private HashMap<PlotId, Plot> getPlots(IWorld world) {
-                HashMap<PlotId, Plot> ret = new HashMap<>();
+            private Map<PlotId, Plot> getPlots(IWorld world) {
+                Map<PlotId, Plot> ret = new HashMap<>();
                 Connection connection = getConnection();
                 try (PreparedStatement statementPlot = connection.prepareStatement("SELECT * FROM plotmecore_plots WHERE LOWER(world) = ?");
                         PreparedStatement statementAllowed = connection.prepareStatement("SELECT * FROM plotmecore_allowed WHERE plot_id = ?");
@@ -410,83 +468,93 @@ public abstract class Database {
                     try (ResultSet setPlots = statementPlot.executeQuery()) {
                         while (setPlots.next()) {
                             long internalID = setPlots.getLong("plot_id");
-                            PlotId id = new PlotId(setPlots.getInt("plotX"), setPlots.getInt("plotZ"));
-                            String owner = setPlots.getString("owner");
-                            UUID ownerId = UUID.fromString(setPlots.getString("ownerID"));
-                            String biome = setPlots.getString("biome");
-                            LocalDate expiredDate = Database.parseExpiredDate(setPlots.getString("expiredDate"));
-                            boolean finished = setPlots.getBoolean("finished");
-                            String finishedDate = setPlots.getString("finishedDate");
-                            String createdDate = setPlots.getString("createdDate");
-                            double price = setPlots.getDouble("price");
-                            boolean forSale = setPlots.getBoolean("forSale");
-                            boolean protect = setPlots.getBoolean("protected");
-                            String plotName = setPlots.getString("plotName");
-                            int plotLikes = setPlots.getInt("plotLikes");
-                            com.worldcretornica.plotme_core.api.Vector
-                                    topLoc = PlotMeCoreManager.getInstance().getPlotTopLoc(world, id);
-                            com.worldcretornica.plotme_core.api.Vector bottomLoc =
-                                    PlotMeCoreManager.getInstance().getPlotBottomLoc(world, id);
-                            HashMap<String, Map<String, String>> metadata = new HashMap<>();
-                            HashMap<String, Plot.AccessLevel> allowed = new HashMap<>();
-                            HashSet<String> denied = new HashSet<>();
-                            HashSet<UUID> likers = new HashSet<>();
-                            statementAllowed.setLong(1, internalID);
-                            try (ResultSet setAllowed = statementAllowed.executeQuery()) {
-                                while (setAllowed.next()) {
-                                    allowed.put(setAllowed.getString("player"), Plot.AccessLevel.getAccessLevel(setAllowed.getInt("access")));
-                                }
-                            }
-                            statementDenied.setLong(1, internalID);
-                            try (ResultSet setDenied = statementDenied.executeQuery()) {
-                                while (setDenied.next()) {
-                                    denied.add(setDenied.getString("player"));
-                                }
-                            }
-                            statementLikes.setLong(1, internalID);
-                            try (ResultSet setLikes = statementLikes.executeQuery()) {
-                                while (setLikes.next()) {
-                                    likers.add(UUID.fromString(setLikes.getString("player")));
-                                }
-                            }
-
-                            statementMetadata.setLong(1, internalID);
-                            try (ResultSet setMetadata = statementMetadata.executeQuery()) {
-                                while (setMetadata.next()) {
-                                    String pluginname = setMetadata.getString("pluginName");
-                                    String propertyname = setMetadata.getString("propertyName");
-                                    String propertyvalue = setMetadata.getString("propertyValue");
-                                    if (!metadata.containsKey(pluginname)) {
-                                        metadata.put(pluginname, new HashMap<String, String>());
-                                    }
-                                    metadata.get(pluginname).put(propertyname, propertyvalue);
-                                }
-                            }
-
-                            Plot plot =
-                                    new Plot(internalID, owner, ownerId, world, biome, expiredDate, allowed, denied,
-                                            likers, id, price, forSale, finished, finishedDate, protect, metadata, plotLikes, plotName, topLoc,
-                                            bottomLoc, createdDate);
-                            // Merged-with links. The table is additive, older databases
-                            // simply won't have any rows here yet, so a missing table is
-                            // tolerated by swallowing the SQLException (createTables runs
-                            // every connect, so the table will exist after one boot).
                             try {
-                                statementMerged.setLong(1, internalID);
-                                try (ResultSet setMerged = statementMerged.executeQuery()) {
-                                    java.util.ArrayList<PlotId> linked = new java.util.ArrayList<>();
-                                    while (setMerged.next()) {
-                                        linked.add(new PlotId(
-                                                setMerged.getInt("mergedX"),
-                                                setMerged.getInt("mergedZ")));
+                                PlotId id = new PlotId(setPlots.getInt("plotX"), setPlots.getInt("plotZ"));
+                                String owner = setPlots.getString("owner");
+                                UUID ownerId = UUID.fromString(setPlots.getString("ownerID"));
+                                String biome = setPlots.getString("biome");
+                                LocalDate expiredDate = Database.parseExpiredDate(setPlots.getString("expiredDate"));
+                                boolean finished = setPlots.getBoolean("finished");
+                                String finishedDate = setPlots.getString("finishedDate");
+                                String createdDate = setPlots.getString("createdDate");
+                                double price = setPlots.getDouble("price");
+                                boolean forSale = setPlots.getBoolean("forSale");
+                                boolean protect = setPlots.getBoolean("protected");
+                                String plotName = setPlots.getString("plotName");
+                                int plotLikes = setPlots.getInt("plotLikes");
+                                com.worldcretornica.plotme_core.api.Vector
+                                        topLoc = PlotMeCoreManager.getInstance().getPlotTopLoc(world, id);
+                                com.worldcretornica.plotme_core.api.Vector bottomLoc =
+                                        PlotMeCoreManager.getInstance().getPlotBottomLoc(world, id);
+                                HashMap<String, Map<String, String>> metadata = new HashMap<>();
+                                HashMap<String, Plot.AccessLevel> allowed = new HashMap<>();
+                                HashSet<String> denied = new HashSet<>();
+                                HashSet<UUID> likers = new HashSet<>();
+                                statementAllowed.setLong(1, internalID);
+                                try (ResultSet setAllowed = statementAllowed.executeQuery()) {
+                                    while (setAllowed.next()) {
+                                        allowed.put(setAllowed.getString("player"), Plot.AccessLevel.getAccessLevel(setAllowed.getInt("access")));
                                     }
-                                    plot.addMergedWith(linked);
                                 }
-                            } catch (SQLException mergedEx) {
-                                plugin.getLogger().warning("plotmecore_merged not readable for plot "
-                                        + internalID + ": " + mergedEx.getMessage());
+                                statementDenied.setLong(1, internalID);
+                                try (ResultSet setDenied = statementDenied.executeQuery()) {
+                                    while (setDenied.next()) {
+                                        denied.add(setDenied.getString("player"));
+                                    }
+                                }
+                                statementLikes.setLong(1, internalID);
+                                try (ResultSet setLikes = statementLikes.executeQuery()) {
+                                    while (setLikes.next()) {
+                                        try {
+                                            likers.add(UUID.fromString(setLikes.getString("player")));
+                                        } catch (IllegalArgumentException ignored) {
+                                            // a bad liker row only loses that one like
+                                        }
+                                    }
+                                }
+
+                                statementMetadata.setLong(1, internalID);
+                                try (ResultSet setMetadata = statementMetadata.executeQuery()) {
+                                    while (setMetadata.next()) {
+                                        String pluginname = setMetadata.getString("pluginName");
+                                        String propertyname = setMetadata.getString("propertyName");
+                                        String propertyvalue = setMetadata.getString("propertyValue");
+                                        if (!metadata.containsKey(pluginname)) {
+                                            metadata.put(pluginname, new HashMap<String, String>());
+                                        }
+                                        metadata.get(pluginname).put(propertyname, propertyvalue);
+                                    }
+                                }
+
+                                Plot plot =
+                                        new Plot(internalID, owner, ownerId, world, biome, expiredDate, allowed, denied,
+                                                likers, id, price, forSale, finished, finishedDate, protect, metadata, plotLikes, plotName, topLoc,
+                                                bottomLoc, createdDate);
+                                // Merged-with links. The table is additive, older databases
+                                // simply won't have any rows here yet, so a missing table is
+                                // tolerated by swallowing the SQLException (createTables runs
+                                // every connect, so the table will exist after one boot).
+                                try {
+                                    statementMerged.setLong(1, internalID);
+                                    try (ResultSet setMerged = statementMerged.executeQuery()) {
+                                        java.util.ArrayList<PlotId> linked = new java.util.ArrayList<>();
+                                        while (setMerged.next()) {
+                                            linked.add(new PlotId(
+                                                    setMerged.getInt("mergedX"),
+                                                    setMerged.getInt("mergedZ")));
+                                        }
+                                        plot.addMergedWith(linked);
+                                    }
+                                } catch (SQLException mergedEx) {
+                                    plugin.getLogger().warning("plotmecore_merged not readable for plot "
+                                            + internalID + ": " + mergedEx.getMessage());
+                                }
+                                ret.put(plot.getId(), plot);
+                            } catch (IllegalArgumentException badRow) {
+                                // one broken row (bad UUID etc.) must not hide the whole world
+                                plugin.getLogger().warning("Skipping plot " + internalID + " in " + world.getName()
+                                        + ": " + badRow.getMessage());
                             }
-                            ret.put(plot.getId(), plot);
                         }
                     }
                 } catch (SQLException ex) {
@@ -502,13 +570,13 @@ public abstract class Database {
     }
 
     public Plot getPlot(PlotId id, IWorld world) {
-        HashMap<PlotId, Plot> worldPlots = plots.get(world);
+        Map<PlotId, Plot> worldPlots = plots.get(world);
         return worldPlots == null ? null : worldPlots.get(id);
     }
 
 
     public List<Plot> getExpiredPlots(final IWorld world) {
-        HashMap<PlotId, Plot> worldPlots = plots.get(world);
+        Map<PlotId, Plot> worldPlots = plots.get(world);
         if (worldPlots == null) return List.of();
         final LocalDate today = LocalDate.now();
         return worldPlots.values().stream()
@@ -519,7 +587,7 @@ public abstract class Database {
     }
 
     public List<Plot> getFinishedPlots(final IWorld world) {
-        HashMap<PlotId, Plot> worldPlots = plots.get(world);
+        Map<PlotId, Plot> worldPlots = plots.get(world);
         if (worldPlots == null) return List.of();
         return worldPlots.values().stream()
                 .filter(plot -> plot.isFinished() && plot.getWorld().equals(world))
@@ -532,12 +600,15 @@ public abstract class Database {
 
     public void setNextPlotId(final long id) {
         this.nextPlotId = id;
-        try (Statement statement = getConnection().createStatement()) {
-            statement.execute("DELETE FROM plotmecore_nextid;");
-            statement.execute("INSERT INTO plotmecore_nextid VALUES (" + id + ");");
-        } catch (SQLException e) {
-            plugin.getLogger().severe("Error setting next internal Plot id. Details below: ");
-            plugin.getLogger().severe(e.getMessage());
+        synchronized (flushLock) {
+            try (Statement statement = getConnection().createStatement()) {
+                statement.execute("DELETE FROM plotmecore_nextid;");
+                statement.execute("INSERT INTO plotmecore_nextid VALUES (" + id + ");");
+                getConnection().commit();
+            } catch (SQLException e) {
+                plugin.getLogger().severe("Error setting next internal Plot id. Details below: ");
+                plugin.getLogger().severe(e.getMessage());
+            }
         }
     }
 
@@ -579,6 +650,19 @@ public abstract class Database {
             throw new SQLException("No database connection available for batched plot write");
         }
         final long internalID = plot.getInternalID();
+        final List<String> deniedRows = new ArrayList<>(plot.getDenied());
+        final List<Map.Entry<String, Plot.AccessLevel>> memberRows = new ArrayList<>();
+        for (Map.Entry<String, Plot.AccessLevel> e : new HashMap<>(plot.getMembers()).entrySet()) {
+            memberRows.add(Map.entry(e.getKey(), e.getValue()));
+        }
+        final List<UUID> likerRows = new ArrayList<>(plot.getLikers());
+        final List<PlotId> mergedRows = new ArrayList<>(plot.getMergedWith());
+        final List<String[]> metaRows = new ArrayList<>();
+        for (Map.Entry<String, Map<String, String>> m : new HashMap<>(plot.getAllPlotProperties()).entrySet()) {
+            for (Map.Entry<String, String> e : new HashMap<>(m.getValue()).entrySet()) {
+                metaRows.add(new String[] {m.getKey(), e.getKey(), e.getValue()});
+            }
+        }
 
         // Clear out the old row + child rows. We still use single-statement deletes here
         // because that's cheaper than diffing against the current DB state for a tiny
@@ -598,8 +682,8 @@ public abstract class Database {
         try (PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO plotmecore_plots(plot_id,plotX, plotZ, world, ownerID, owner, biome, finished, finishedDate, forSale, price, "
                         + "protected, "
-                        + "expiredDate, topX, topZ, bottomX, bottomZ, plotLikes, createdDate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
-                        + "?)")) {
+                        + "expiredDate, topX, topZ, bottomX, bottomZ, plotLikes, createdDate, plotName) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+                        + "?,?)")) {
             ps.setLong(1, internalID);
             ps.setInt(2, plot.getId().x());
             ps.setInt(3, plot.getId().z());
@@ -626,14 +710,15 @@ public abstract class Database {
             ps.setInt(17, plot.getBottomZ());
             ps.setInt(18, plot.getLikes());
             ps.setString(19, plot.getCreatedDate());
+            ps.setString(20, plot.getPlotName());
             ps.executeUpdate();
         }
 
         // Denied players -- batched.
-        if (!plot.getDenied().isEmpty()) {
+        if (!deniedRows.isEmpty()) {
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO plotmecore_denied (plot_id, player) VALUES(?,?)")) {
-                for (String denied : plot.getDenied()) {
+                for (String denied : deniedRows) {
                     ps.setLong(1, internalID);
                     ps.setString(2, denied);
                     ps.addBatch();
@@ -643,10 +728,10 @@ public abstract class Database {
         }
 
         // Allowed / trusted members -- batched.
-        if (!plot.getMembers().isEmpty()) {
+        if (!memberRows.isEmpty()) {
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO plotmecore_allowed (plot_id, player, access) VALUES(?,?, ?)")) {
-                for (Map.Entry<String, Plot.AccessLevel> member : plot.getMembers().entrySet()) {
+                for (Map.Entry<String, Plot.AccessLevel> member : memberRows) {
                     ps.setLong(1, internalID);
                     ps.setString(2, member.getKey());
                     ps.setInt(3, member.getValue().getLevel());
@@ -657,10 +742,10 @@ public abstract class Database {
         }
 
         // Likers -- batched.
-        if (!plot.getLikers().isEmpty()) {
+        if (!likerRows.isEmpty()) {
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO plotmecore_likes (plot_id, player) VALUES(?, ?)")) {
-                for (UUID player : plot.getLikers()) {
+                for (UUID player : likerRows) {
                     ps.setLong(1, internalID);
                     ps.setString(2, player.toString());
                     ps.addBatch();
@@ -673,10 +758,10 @@ public abstract class Database {
         // mergedZ). The link is duplicated on both sides at the in-memory
         // layer, so loading each plot's set independently is consistent
         // without extra joins.
-        if (!plot.getMergedWith().isEmpty()) {
+        if (!mergedRows.isEmpty()) {
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO plotmecore_merged (plot_id, mergedX, mergedZ) VALUES (?,?,?)")) {
-                for (PlotId merged : plot.getMergedWith()) {
+                for (PlotId merged : mergedRows) {
                     ps.setLong(1, internalID);
                     ps.setInt(2, merged.x());
                     ps.setInt(3, merged.z());
@@ -692,147 +777,22 @@ public abstract class Database {
         }
 
         // Per-plugin metadata -- batched across all (plugin, key, value) triples.
-        if (!plot.getAllPlotProperties().isEmpty()) {
+        if (!metaRows.isEmpty()) {
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO plotmecore_metadata(plot_id, pluginName, propertyName, "
                             + "propertyValue) VALUES (?,?,?,?)")) {
-                boolean any = false;
-                for (Map.Entry<String, Map<String, String>> metadata : plot.getAllPlotProperties().entrySet()) {
-                    for (Map.Entry<String, String> stringStringEntry : metadata.getValue().entrySet()) {
-                        ps.setLong(1, internalID);
-                        ps.setString(2, metadata.getKey());
-                        ps.setString(3, stringStringEntry.getKey());
-                        ps.setString(4, stringStringEntry.getValue());
-                        ps.addBatch();
-                        any = true;
-                    }
+                for (String[] row : metaRows) {
+                    ps.setLong(1, internalID);
+                    ps.setString(2, row[0]);
+                    ps.setString(3, row[1]);
+                    ps.setString(4, row[2]);
+                    ps.addBatch();
                 }
-                if (any) {
-                    ps.executeBatch();
-                }
+                ps.executeBatch();
             }
         }
 
         // One commit per plot makes the whole replace atomic.
         conn.commit();
-    }
-
-    /**
-     * Legacy synchronous write path. Retained because it's still the simplest way to
-     * persist a plot during shutdown if anything bypasses the dirty-set machinery, but
-     * gameplay paths should use {@link #markDirty} / {@link #savePlot} instead.
-     */
-    @SuppressWarnings("unused")
-    private void writePlotToStorage(final Plot plot) {
-        //first delete the plot (if exists) from the database
-        deletePlotFromStorage(plot);
-        try (PreparedStatement ps = getConnection().prepareStatement(
-                "INSERT INTO plotmecore_plots(plot_id,plotX, plotZ, world, ownerID, owner, biome, finished, finishedDate, forSale, price, "
-                        + "protected, "
-                        + "expiredDate, topX, topZ, bottomX, bottomZ, plotLikes, createdDate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
-                        + "?)")) {
-            ps.setLong(1, plot.getInternalID());
-            ps.setInt(2, plot.getId().x());
-            ps.setInt(3, plot.getId().z());
-            ps.setString(4, plot.getWorld().getName().toLowerCase());
-            ps.setString(5, plot.getOwnerId().toString());
-            ps.setString(6, plot.getOwner());
-            ps.setString(7, plot.getBiome());
-            ps.setBoolean(8, plot.isFinished());
-            ps.setString(9, plot.getFinishedDate());
-            ps.setBoolean(10, plot.isForSale());
-            ps.setDouble(11, plot.getPrice());
-            ps.setBoolean(12, plot.isProtected());
-            // Persist expiry as an ISO yyyy-MM-dd string. This works for both the legacy
-            // DATETIME column (drivers accept "yyyy-MM-dd" as midnight) and a future DATE
-            // column, so existing servers don't need a schema migration to upgrade.
-            if (plot.getExpiredDate() == null) {
-                ps.setNull(13, Types.VARCHAR);
-            } else {
-                ps.setString(13, plot.getExpiredDate().toString());
-            }
-            ps.setInt(14, plot.getTopX());
-            ps.setInt(15, plot.getTopZ());
-            ps.setInt(16, plot.getBottomX());
-            ps.setInt(17, plot.getBottomZ());
-            ps.setInt(18, plot.getLikes());
-            ps.setString(19, plot.getCreatedDate());
-            ps.executeUpdate();
-            getConnection().commit();
-        } catch (SQLException e) {
-            plugin.getLogger().severe("Insert Exception :");
-            plugin.getLogger().severe(e.getMessage());
-            plugin.getLogger().severe("Details: " + e.getMessage());
-            plugin.getLogger().severe("Error Code: " + e.getErrorCode());
-            plugin.getLogger().severe("SQLState: " + e.getSQLState());
-
-        }
-        for (String denied : plot.getDenied()) {
-            try (PreparedStatement ps = getConnection()
-                    .prepareStatement("INSERT INTO plotmecore_denied (plot_id, player) VALUES(?,?)")) {
-                ps.setLong(1, plot.getInternalID());
-                ps.setString(2, denied);
-                ps.execute();
-                getConnection().commit();
-            } catch (SQLException e) {
-                plugin.getLogger().severe("Error adding allowed data for plot with internal id " + plot.getInternalID());
-                plugin.getLogger().severe("Details: " + e.getMessage());
-                plugin.getLogger().severe("Error Code: " + e.getErrorCode());
-                plugin.getLogger().severe("SQLState: " + e.getSQLState());
-
-                e.printStackTrace();
-            }
-        }
-        for (Map.Entry<String, Plot.AccessLevel> member : plot.getMembers().entrySet()) {
-            try (PreparedStatement ps = getConnection()
-                    .prepareStatement("INSERT INTO plotmecore_allowed (plot_id, player, access) VALUES(?,?, ?)")) {
-                ps.setLong(1, plot.getInternalID());
-                ps.setString(2, member.getKey());
-                ps.setInt(3, member.getValue().getLevel());
-                ps.execute();
-                getConnection().commit();
-            } catch (SQLException e) {
-                plugin.getLogger().severe("Error adding allowed data for plot with internal id " + plot.getInternalID());
-                plugin.getLogger().severe("Details: " + e.getMessage());
-                plugin.getLogger().severe("Error Code: " + e.getErrorCode());
-                plugin.getLogger().severe("SQLState: " + e.getSQLState());
-
-                e.printStackTrace();
-            }
-        }
-        for (UUID player : plot.getLikers()) {
-            try (PreparedStatement ps = getConnection()
-                    .prepareStatement("INSERT INTO plotmecore_likes (plot_id, player) VALUES(?, ?)")) {
-                ps.setLong(1, plot.getInternalID());
-                ps.setString(2, player.toString());
-                ps.execute();
-                getConnection().commit();
-            } catch (SQLException e) {
-                plugin.getLogger().severe("Error adding allowed data for plot with internal id " + plot.getInternalID());
-                plugin.getLogger().severe("Details: " + e.getMessage());
-                plugin.getLogger().severe("Error Code: " + e.getErrorCode());
-                plugin.getLogger().severe("SQLState: " + e.getSQLState());
-                e.printStackTrace();
-            }
-        }
-        for (Map.Entry<String, Map<String, String>> metadata : plot.getAllPlotProperties().entrySet()) {
-            for (Map.Entry<String, String> stringStringEntry : metadata.getValue().entrySet()) {
-                try (PreparedStatement ps = getConnection()
-                        .prepareStatement("INSERT INTO plotmecore_metadata(plot_id, pluginName, propertyName, "
-                                + "propertyValue) VALUES (?,?,?,?)")) {
-                    ps.setLong(1, plot.getInternalID());
-                    ps.setString(2, metadata.getKey());
-                    ps.setString(3, stringStringEntry.getKey());
-                    ps.setString(4, stringStringEntry.getValue());
-                    ps.execute();
-                    getConnection().commit();
-                } catch (SQLException e) {
-                    plugin.getLogger().severe("Details: " + e.getMessage());
-                    plugin.getLogger().severe("Error Code: " + e.getErrorCode());
-                    plugin.getLogger().severe("SQLState: " + e.getSQLState());
-                    e.printStackTrace();
-                }
-            }
-        }
     }
 }

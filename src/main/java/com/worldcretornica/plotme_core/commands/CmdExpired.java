@@ -29,12 +29,13 @@ public class CmdExpired extends PlotCommand {
                     int page = 1;
 
                     if (args.length == 2) {
-                        page = Integer.parseInt(args[1]);
+                        page = page(args[1]);
                     }
                     List<List<Plot>> partition = ListPartition.partition(plugin.getSqlManager().getExpiredPlots(player.getWorld()), 10);
                     if (partition.isEmpty()) {
                         player.sendMessage(C("MsgNoPlotExpired"));
                     } else {
+                        page = clampPage(page, partition.size());
                         player.sendMessage(C("MsgExpiredPlotsPage", page, partition.size()));
                         for (Plot plot : partition.get(page - 1)) {
                             assert plot.getExpiredDate() != null;

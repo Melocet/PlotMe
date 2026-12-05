@@ -74,7 +74,7 @@ public class CmdUndeny extends PlotCommand {
                                     }
                                 }
                             } else {
-                                player.sendMessage("§eIt costs §b" + serverBridge.getEconomy().get().format(price) + "§e to undeny a player from the "
+                                player.sendMessage("§eIt costs §b" + money(price) + "§e to undeny a player from the "
                                         + "plot.");
                                 return true;
                             }
@@ -85,8 +85,7 @@ public class CmdUndeny extends PlotCommand {
                         if (!event.isCancelled()) {
                             plot.removeDenied(denied);
                             plugin.getSqlManager().savePlot(plot);
-                            player.sendMessage("§b" + args[1] + "§r " + C("MsgNowUndenied") + " §a" + serverBridge.getEconomy().get().format
-                                            (price) + "§r");
+                            player.sendMessage("§b" + args[1] + "§r " + C("MsgNowUndenied") + " §a" + money(price) + "§r");
 
                             if (isAdvancedLogging()) {
                                 if (price != 0) {
@@ -137,7 +136,7 @@ public class CmdUndeny extends PlotCommand {
                         return true;
                     }
                 } else {
-                    player.sendMessage("§eIt costs §b" + serverBridge.getEconomy().get().format(price) + "§e to undeny a player from the plot.");
+                    player.sendMessage("§eIt costs §b" + money(price) + "§e to undeny a player from the plot.");
                     return true;
                 }
             } else {

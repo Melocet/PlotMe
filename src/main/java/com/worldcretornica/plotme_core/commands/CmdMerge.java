@@ -129,9 +129,11 @@ public class CmdMerge extends PlotCommand {
             }
             int effectiveMax = (permMax > 0) ? Math.max(permMax, configMax) : configMax;
 
-            int currentClusterSize = manager.getMergedCluster(currentPlot).size();
-            int neighbourClusterSize = manager.getMergedCluster(neighbour).size();
-            int prospectiveSize = currentClusterSize + neighbourClusterSize;
+            java.util.Set<Plot> currentCluster = manager.getMergedCluster(currentPlot);
+            // Closing a 2x2 joins two plots already in one group: the group doesn't grow.
+            int prospectiveSize = currentCluster.contains(neighbour)
+                    ? currentCluster.size()
+                    : currentCluster.size() + manager.getMergedCluster(neighbour).size();
             if (prospectiveSize > effectiveMax) {
                 player.sendMessage(String.format(C("MsgMergeLimitReached"), effectiveMax));
                 return true;
@@ -147,7 +149,7 @@ public class CmdMerge extends PlotCommand {
             if (!serverBridge.has(player, cost)) {
                 player.sendMessage(C("MsgNotEnoughBuy") + " "
                         + C("WordMissing") + " §b"
-                        + serverBridge.getEconomy().get().format(cost) + "§r");
+                        + money(cost) + "§r");
                 return true;
             }
             EconomyResponse er = serverBridge.withdrawPlayer(player, cost);

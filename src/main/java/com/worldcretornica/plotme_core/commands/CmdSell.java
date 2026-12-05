@@ -32,6 +32,9 @@ public class CmdSell extends PlotCommand {
                         if (plot == null) {
                             player.sendMessage(C("NoPlotFound"));
                             return true;
+                        } else if (!plot.getMergedWith().isEmpty()) {
+                            player.sendMessage("§cMerged plots can't be bought or sold.");
+                            return true;
                         } else {
                             if (player.getUniqueId().equals(plot.getOwnerId()) || player.hasPermission(PermissionNames.ADMIN_SELL)) {
 
@@ -61,6 +64,9 @@ public class CmdSell extends PlotCommand {
                                     if (args.length == 2) {
                                         try {
                                             price = Double.parseDouble(args[1]);
+                                            if (!Double.isFinite(price) || price < 0) {
+                                                throw new NumberFormatException();
+                                            }
                                         } catch (NumberFormatException e) {
                                             player.sendMessage("§cInvalid price.");
                                             return true;

@@ -23,6 +23,25 @@ public abstract class PlotCommand {
         manager = PlotMeCoreManager.getInstance();
     }
 
+    /** A page number from user input, at least 1; anything unreadable is page 1. */
+    static int page(String raw) {
+        try {
+            return Math.max(1, Integer.parseInt(raw.trim()));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    /** Clamps a page number to 1..pages (pages may be 0). */
+    static int clampPage(int page, int pages) {
+        return Math.max(1, Math.min(page, Math.max(1, pages)));
+    }
+
+    /** An amount in the economy's format, or plain when no economy plugin is present. */
+    String money(double amount) {
+        return serverBridge.getEconomy().map(e -> e.format(amount)).orElse(String.valueOf(amount));
+    }
+
     short getPlotLimit(IPlayer player) {
 
         if (player.hasPermission("plotme.limit.*")) {

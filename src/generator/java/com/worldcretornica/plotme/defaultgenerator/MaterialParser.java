@@ -71,7 +71,7 @@ public final class MaterialParser {
     }
 
     public static Material parseMaterial(String raw) {
-        if (raw == null || raw.isEmpty()) return FALLBACK;
+        if (raw == null || raw.isBlank()) return FALLBACK;
         String trimmed = raw.trim();
 
         if (Character.isDigit(trimmed.charAt(0))) {
@@ -93,7 +93,7 @@ public final class MaterialParser {
         if (bracket >= 0) name = name.substring(0, bracket);
         try {
             Material m = Material.matchMaterial(name);
-            if (m != null) return m;
+            if (m != null && m.isBlock()) return m; // an item (DIAMOND) can't be a road or wall
         } catch (Exception ignore) {}
         return FALLBACK;
     }
@@ -104,7 +104,7 @@ public final class MaterialParser {
      * Numeric legacy ids resolve to the Material's default block data.
      */
     public static BlockData parseBlockData(String raw) {
-        if (raw == null || raw.isEmpty()) return FALLBACK.createBlockData();
+        if (raw == null || raw.isBlank()) return FALLBACK.createBlockData();
         String trimmed = raw.trim();
 
         if (Character.isDigit(trimmed.charAt(0))) {

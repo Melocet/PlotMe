@@ -65,7 +65,7 @@ public class CmdBiome extends PlotCommand {
                             price = pmi.getBiomeChangePrice();
 
                             if (!serverBridge.has(player, price)) {
-                                player.sendMessage("§eIt costs §b" + serverBridge.getEconomy().get().format(price) + "§e to change the biome.");
+                                player.sendMessage("§eIt costs §b" + money(price) + "§e to change the biome.");
                                 return true;
                             } else if (!event.isCancelled()) {
                                 EconomyResponse er = serverBridge.withdrawPlayer(player, price);

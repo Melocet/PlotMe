@@ -27,7 +27,7 @@ public class CmdDoneList extends PlotCommand {
                 int page = 1;
 
                 if (args.length == 2) {
-                    page = Integer.parseInt(args[1]);
+                    page = page(args[1]);
                 }
 
                 List<List<Plot>> partition = ListPartition.partition(plugin.getSqlManager().getFinishedPlots(player.getWorld()), 10);
@@ -35,6 +35,7 @@ public class CmdDoneList extends PlotCommand {
                 if (partition.isEmpty()) {
                     player.sendMessage(C("NoFinishedPlots"));
                 } else {
+                    page = clampPage(page, partition.size());
                     player.sendMessage(C("MsgFinishedPlotsPage", page, partition.size()));
 
                     for (Plot plot : partition.get(page - 1)) {

@@ -63,7 +63,7 @@ public class CmdAdd extends PlotCommand {
                                 price = pmi.getAddPlayerPrice();
 
                                 if (!serverBridge.has(player, pmi.getAddPlayerPrice())) {
-                                    player.sendMessage("§eIt costs §b" + serverBridge.getEconomy().get().format(price) + "§e to add a player to "
+                                    player.sendMessage("§eIt costs §b" + money(price) + "§e to add a player to "
                                             + "the plot.");
                                     return true;
                                 } else if (!event.isCancelled()) {

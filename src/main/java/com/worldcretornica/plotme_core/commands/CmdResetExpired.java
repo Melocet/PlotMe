@@ -1,5 +1,6 @@
 package com.worldcretornica.plotme_core.commands;
 
+import com.worldcretornica.plotme_core.PermissionNames;
 import com.worldcretornica.plotme_core.PlotMe_Core;
 import com.worldcretornica.plotme_core.PlotRunnableDeleteExpire;
 import com.worldcretornica.plotme_core.api.ICommandSender;
@@ -17,6 +18,9 @@ public class CmdResetExpired extends PlotCommand {
 
     public boolean execute(ICommandSender sender, String[] args) {
         IPlayer player = (IPlayer) sender;
+        if (!player.hasPermission(PermissionNames.ADMIN_EXPIRED)) {
+            return false;
+        }
         if (plugin.getWorldCurrentlyProcessingExpired() != null) {
             serverBridge.getLogger().info(C("MsgAlreadyProcessingPlots"));
         } else if (!manager.isPlotWorld(player.getWorld())) {

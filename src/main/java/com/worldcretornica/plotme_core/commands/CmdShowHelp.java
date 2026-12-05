@@ -91,13 +91,16 @@ public class CmdShowHelp extends PlotCommand {
         if (player.hasPermission(PermissionNames.ADMIN_EXPIRED)) {
             allowed_commands.add("expired");
         }
+        if (player.hasPermission(PermissionNames.ADMIN_INACTIVE)) {
+            allowed_commands.add("inactive");
+        }
         if (player.hasPermission(PermissionNames.ADMIN_ADDTIME)) {
             allowed_commands.add("addtime");
         }
 
         PlotMapInfo pmi = manager.getMap((IPlayer) player);
 
-        boolean economyEnabled = manager.isEconomyEnabled(pmi);
+        boolean economyEnabled = pmi != null && manager.isEconomyEnabled(pmi);
 
         if (manager.isPlotWorld((IPlayer) player) && economyEnabled) {
             if (player.hasPermission(PermissionNames.USER_BUY)) {
@@ -257,12 +260,15 @@ public class CmdShowHelp extends PlotCommand {
             } else if ("weanywhere".equalsIgnoreCase(allowedCommand)) {
                 player.sendMessage(C("CmdWEAnywhereUsage"));
                 player.sendMessage(C("HelpWEAnywhere"));
+            } else if ("inactive".equalsIgnoreCase(allowedCommand)) {
+                player.sendMessage(C("CmdInactiveUsage"));
+                player.sendMessage(C("HelpInactive"));
             } else if ("expired".equalsIgnoreCase(allowedCommand)) {
                 player.sendMessage(C("CmdExpiredUsage"));
                 player.sendMessage(C("HelpExpired"));
             } else if ("addtime".equalsIgnoreCase(allowedCommand)) {
                 player.sendMessage(C("CmdAddTimeUsage"));
-                int days = pmi.getDaysToExpiration();
+                int days = pmi == null ? 0 : pmi.getDaysToExpiration();
                 if (days != 0) {
                     player.sendMessage(C("HelpAddTime"));
                 }

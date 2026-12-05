@@ -45,6 +45,20 @@ public class PlotMenuListener implements Listener {
         this.plugin = plugin;
     }
 
+    /** Dragging a stack over the menu would leave it in a slot nobody can take it back from. */
+    @EventHandler
+    public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof PlotMenuGui) {
+            int size = event.getInventory().getSize();
+            for (int slot : event.getRawSlots()) {
+                if (slot < size) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+        }
+    }
+
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         Inventory top = event.getInventory();
@@ -53,14 +67,12 @@ public class PlotMenuListener implements Listener {
             return;
         }
         PlotMenuGui gui = (PlotMenuGui) holder;
+        // Nothing moves while the menu is open: no shift-moves, double-click collects or
+        // number-key swaps can put items into it or take its icons out.
+        event.setCancelled(true);
         if (event.getClickedInventory() != top) {
-            // Clicks in the player's own inventory, block shift-move into menu.
-            if (event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT) {
-                event.setCancelled(true);
-            }
             return;
         }
-        event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player)) {
             return;
         }
@@ -190,7 +202,7 @@ public class PlotMenuListener implements Listener {
             return;
         }
         plot.setProtected(target);
-        mgr.adjustWall(wrapped);
+        mgr.adjustWall(plot, true);
         api.getSqlManager().savePlot(plot);
         bukkitPlayer.sendMessage(target ? "§aPlot protected." : "§ePlot no longer protected.");
     }
@@ -226,7 +238,7 @@ public class PlotMenuListener implements Listener {
             plot.setPrice(0.0);
             plot.setForSale(false);
             api.getSqlManager().savePlot(plot);
-            mgr.adjustWall(wrapped);
+            mgr.adjustWall(plot, true);
             mgr.removeSellSign(plot);
             bukkitPlayer.sendMessage("§ePlot no longer for sale.");
         } else {

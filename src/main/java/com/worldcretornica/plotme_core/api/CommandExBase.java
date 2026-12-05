@@ -17,6 +17,7 @@ import com.worldcretornica.plotme_core.commands.CmdDoneList;
 import com.worldcretornica.plotme_core.commands.CmdExpired;
 import com.worldcretornica.plotme_core.commands.CmdFlag;
 import com.worldcretornica.plotme_core.commands.CmdHome;
+import com.worldcretornica.plotme_core.commands.CmdInactive;
 import com.worldcretornica.plotme_core.commands.CmdInfo;
 import com.worldcretornica.plotme_core.commands.CmdLike;
 import com.worldcretornica.plotme_core.commands.CmdMenu;
@@ -64,6 +65,7 @@ public class CommandExBase {
         registerCommand(new CmdFlag(api));
         registerCommand(new CmdHome(api));
         registerCommand(new CmdInfo(api));
+        registerCommand(new CmdInactive(api));
         registerCommand(new CmdMenu(api));
         registerCommand(new CmdMerge(api));
         registerCommand(new CmdMove(api));

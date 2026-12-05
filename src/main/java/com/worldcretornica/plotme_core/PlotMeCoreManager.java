@@ -47,6 +47,10 @@ public class PlotMeCoreManager {
      * @param plot plot id
      */
     public boolean deletePlot(Plot plot) {
+        // Every way a plot goes away (dispose, reset, expiry) must undo its merges first, or the
+        // road strip stays filled and the neighbours keep a link to an id the next owner gets.
+        // No-op for an un-merged plot and for one already disposed.
+        disposeMergedPlot(plot);
         removeSellSign(plot);
         removeOwnerSign(plot);
         return plugin.getSqlManager().deletePlot(plot);
@@ -809,22 +813,27 @@ public class PlotMeCoreManager {
      */
     public boolean movePlot(IWorld world, PlotId idFrom, PlotId idTo) {
 
-        if (!getGenManager(world).movePlot(idFrom, idTo)) {
+        Plot plotFrom = getPlotById(idFrom, world);
+        Plot plotTo = getPlotById(idTo, world);
+        // A merged plot can't move on its own: the strips and links would point at the old spot.
+        if ((plotFrom != null && !plotFrom.getMergedWith().isEmpty())
+                || (plotTo != null && !plotTo.getMergedWith().isEmpty())) {
             return false;
         }
 
-        Plot plotFrom = getPlotById(idFrom, world);
-        Plot plotTo = getPlotById(idTo, world);
+        if (!getGenManager(world).movePlot(idFrom, idTo)) {
+            return false;
+        }
 
         if (plotFrom != null) {
             if (plotTo != null) {
                 deletePlot(plotFrom);
                 deletePlot(plotTo);
-                plotTo.setId(idFrom);
+                relocate(plotTo, idFrom);
                 plugin.getSqlManager().addPlot(plotTo);
                 loadPlot(plotTo);
 
-                plotFrom.setId(idTo);
+                relocate(plotFrom, idTo);
                 plugin.getSqlManager().addPlot(plotFrom);
                 loadPlot(plotFrom);
 
@@ -840,13 +849,19 @@ public class PlotMeCoreManager {
         return true;
     }
 
+    /** Gives the plot its new id and the corners that go with it. */
+    private void relocate(Plot plot, PlotId id) {
+        plot.setId(id);
+        plot.setCorners(getPlotTopLoc(plot.getWorld(), id), getPlotBottomLoc(plot.getWorld(), id));
+    }
+
     /**
      * Move a plot to an spot where there is no plot existing.
      */
     private void movePlotToEmpty(Plot filledPlot, PlotId idDestination) {
         deletePlot(filledPlot);
 
-        filledPlot.setId(idDestination);
+        relocate(filledPlot, idDestination);
         plugin.getSqlManager().addPlot(filledPlot);
         loadPlot(filledPlot);
 
@@ -891,8 +906,13 @@ public class PlotMeCoreManager {
         if (getGenManager(world) == null) {
             return false;
         }
-        HashMap<PlotId, Plot> worldPlots = plugin.getSqlManager().plots.get(world);
+        java.util.Map<PlotId, Plot> worldPlots = plugin.getSqlManager().plots.get(world);
         if (worldPlots != null && worldPlots.containsKey(id)) {
+            return false;
+        }
+        // A freed plot stays taken until its clear has finished, or the clear would wipe the
+        // new owner's first blocks.
+        if (plugin.isPlotLocked(world, id)) {
             return false;
         }
         if (getPlotTopLoc(world, id).getX() > world.getWorldBorder().minX()) {
@@ -948,9 +968,12 @@ public class PlotMeCoreManager {
         java.util.Set<Plot> clusterPlots = getMergedCluster(plot);
         java.util.Set<PlotId> cluster = new java.util.HashSet<>();
         for (Plot p : clusterPlots) cluster.add(p.getId());
-        for (PlotId other : cluster) {
-            if (!other.equals(plot.getId())) {
-                total += gm.setBiome(other, biome);
+        for (Plot other : clusterPlots) {
+            if (!other.getId().equals(plot.getId())) {
+                total += gm.setBiome(other.getId(), biome);
+                // the whole group has one biome, and each plot saves its own
+                other.setBiome(biome);
+                plugin.getSqlManager().savePlot(other);
             }
         }
         // Road strips: for every orthogonally-adjacent pair of cluster members
@@ -1209,8 +1232,7 @@ public class PlotMeCoreManager {
             Plot pSW = getPlotById(sw, world);
             Plot pSE = getPlotById(se, world);
             if (pNW != null && pNE != null && pSW != null && pSE != null) {
-                java.util.Set<Plot> cluster = getMergedCluster(pNW);
-                if (cluster.contains(pNE) && cluster.contains(pSW) && cluster.contains(pSE)) {
+                if (fourWayMerged(pNW, pNE, pSW, pSE)) {
                     return pNW;
                 }
             }
@@ -1223,7 +1245,9 @@ public class PlotMeCoreManager {
         if (xAxisRoad) {
             Plot pW = getPlotById(west, world);
             Plot pE = getPlotById(east, world);
-            if (pW != null && pE != null && getMergedCluster(pW).contains(pE)) {
+            // only a strip that was actually merged is owned; an unmerged road between two
+            // plots of the same group is still a public road
+            if (pW != null && pE != null && pW.isMergedWith(pE.getId())) {
                 return pW;
             }
             return null;
@@ -1233,7 +1257,7 @@ public class PlotMeCoreManager {
         if (zAxisRoad) {
             Plot pN = getPlotById(north, world);
             Plot pS = getPlotById(south, world);
-            if (pN != null && pS != null && getMergedCluster(pN).contains(pS)) {
+            if (pN != null && pS != null && pN.isMergedWith(pS.getId())) {
                 return pN;
             }
             return null;
@@ -1376,8 +1400,8 @@ public class PlotMeCoreManager {
             // a/b are now linked, but ne/sw/se may belong to a different
             // pair-merge that hasn't been joined to a's cluster yet:
             // verify membership by checking the cluster set.
-            if (!cluster.contains(ne) || !cluster.contains(sw) || !cluster.contains(se)) {
-                continue;
+            if (!fourWayMerged(p, ne, sw, se)) {
+                continue; // the centre only opens once all four strips around it are merged
             }
             genMan.fillCenterIntersection(nwId, neId, swId, seId);
             // Link diagonals so subsequent getMergedCluster calls (e.g.
@@ -1393,4 +1417,9 @@ public class PlotMeCoreManager {
         return true;
     }
 
+    /** True when all four strips around a 2x2 (NW-NE, SW-SE, NW-SW, NE-SE) are merged. */
+    private static boolean fourWayMerged(Plot nw, Plot ne, Plot sw, Plot se) {
+        return nw.isMergedWith(ne.getId()) && sw.isMergedWith(se.getId())
+                && nw.isMergedWith(sw.getId()) && ne.isMergedWith(se.getId());
+    }
 }

@@ -103,39 +103,59 @@ public class ChunkEntry {
         return estimatedBlocks;
     }
 
+    /** Next Y level to clear; the chunk is done once it reaches maxY. */
+    private int nextY = Integer.MIN_VALUE;
+
+    /** Y levels cleared per step: one 16-high section of this chunk's columns. */
+    private static final int SLICE = 16;
+
+    /** Clears the whole chunk in one go. */
     public void run() {
-        // Nothing of this chunk falls inside the plot interior, possible
-        // for plots whose bounding box only just clips the chunk.
+        while (!step(Long.MAX_VALUE)) {
+            // keep going
+        }
+    }
+
+    /**
+     * Clears 16-high slices until the chunk is done or {@code deadline} (System.nanoTime) has
+     * passed, always at least one slice. Blocks that already hold the right block are only read,
+     * not written, so the empty sky above a plot costs little.
+     *
+     * @return true when the chunk is finished
+     */
+    public boolean step(long deadline) {
         if (interiorMinX > interiorMaxX || interiorMinZ > interiorMaxZ) {
-            return;
+            return true; // nothing of the plot is in this chunk
         }
-
-        // Make sure the chunk is loaded before we touch blocks in it.
-        if (!chunk.isLoaded()) {
-            chunk.load();
+        if (nextY == Integer.MIN_VALUE) {
+            if (!chunk.isLoaded()) {
+                chunk.load();
+            }
+            nextY = minY + 1; // the bedrock floor stays
         }
-
         final int floorY = roadHeight;
-        for (int wx = interiorMinX; wx <= interiorMaxX; ++wx) {
-            int rx = wx - chunkMinX;
-            for (int wz = interiorMinZ; wz <= interiorMaxZ; ++wz) {
-                int rz = wz - chunkMinZ;
-                // Fill column: below road = fill, at road = floor, above = air.
-                for (int y = minY + 1; y < floorY; ++y) {
-                    Block block = chunk.getBlock(rx, y, rz);
-                    block.setBlockData(fillBlock, false);
-                }
-                if (floorY > minY && floorY < maxY) {
-                    Block block = chunk.getBlock(rx, floorY, rz);
-                    block.setBlockData(plotFloorBlock, false);
-                }
-                for (int y = floorY + 1; y < maxY; ++y) {
-                    Block block = chunk.getBlock(rx, y, rz);
-                    block.setBlockData(air, false);
+        do {
+            int top = Math.min(nextY + SLICE, maxY);
+            for (int y = nextY; y < top; ++y) {
+                BlockData target = y < floorY ? fillBlock : (y == floorY ? plotFloorBlock : air);
+                Material want = target.getMaterial();
+                boolean exact = y <= floorY; // ground must match fully (slab halves, log axes); sky only needs to be air
+                for (int wx = interiorMinX; wx <= interiorMaxX; ++wx) {
+                    int rx = wx - chunkMinX;
+                    for (int wz = interiorMinZ; wz <= interiorMaxZ; ++wz) {
+                        Block block = chunk.getBlock(rx, y, wz - chunkMinZ);
+                        if (block.getType() != want || (exact && !block.getBlockData().equals(target))) {
+                            block.setBlockData(target, false);
+                        }
+                    }
                 }
             }
+            nextY = top;
+        } while (nextY < maxY && System.nanoTime() < deadline);
+        if (nextY >= maxY) {
+            world.refreshChunk(chunkCoords.x(), chunkCoords.z());
+            return true;
         }
-
-        world.refreshChunk(chunkCoords.x(), chunkCoords.z());
+        return false;
     }
 }

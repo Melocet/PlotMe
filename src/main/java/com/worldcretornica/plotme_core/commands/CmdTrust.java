@@ -32,7 +32,7 @@ public class CmdTrust extends PlotCommand {
 
         //Start of the actual command
         IPlayer player = (IPlayer) sender;
-        if (player.hasPermission(PermissionNames.ADMIN_ADD) || player.hasPermission(PermissionNames.USER_ADD)) {
+        if (player.hasPermission(PermissionNames.ADMIN_TRUST) || player.hasPermission(PermissionNames.USER_TRUST)) {
             IWorld world = player.getWorld();
             if (manager.isPlotWorld(player)) {
                 PlotMapInfo pmi = manager.getMap(world);
@@ -49,7 +49,7 @@ public class CmdTrust extends PlotCommand {
                             return true;
                         }
                     }
-                    if (player.getUniqueId().equals(plot.getOwnerId()) || player.hasPermission(PermissionNames.ADMIN_ADD)) {
+                    if (player.getUniqueId().equals(plot.getOwnerId()) || player.hasPermission(PermissionNames.ADMIN_TRUST)) {
                         if (plot.isMember(allowed).isPresent()) {
                             player.sendMessage(C("MsgAlreadyAllowed", args[1]));
                         } else {
@@ -60,7 +60,7 @@ public class CmdTrust extends PlotCommand {
                                 price = pmi.getAddPlayerPrice();
 
                                 if (!serverBridge.has(player, pmi.getAddPlayerPrice())) {
-                                    player.sendMessage("§eIt costs §b" + serverBridge.getEconomy().get().format(price) + "§e to add a player to "
+                                    player.sendMessage("§eIt costs §b" + money(price) + "§e to add a player to "
                                             + "the plot.");
                                     return true;
                                 } else if (!event.isCancelled()) {

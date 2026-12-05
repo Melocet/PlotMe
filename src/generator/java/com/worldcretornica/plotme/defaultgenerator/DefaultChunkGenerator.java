@@ -1,6 +1,10 @@
 package com.worldcretornica.plotme.defaultgenerator;
 
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.block.Biome;
+import org.bukkit.generator.BiomeProvider;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
@@ -57,6 +61,33 @@ public class DefaultChunkGenerator extends ChunkGenerator {
     @Override public boolean shouldGenerateDecorations() { return false; }
     @Override public boolean shouldGenerateMobs()        { return false; }
     @Override public boolean shouldGenerateStructures()  { return false; }
+
+    /**
+     * One biome for the whole plot world (config BIOME, default plains), like the old PlotMe:
+     * without it the world got vanilla biomes, with snow on the roads and ocean colours.
+     */
+    @Override
+    public BiomeProvider getDefaultBiomeProvider(WorldInfo worldInfo) {
+        String name = wgc.getString(DefaultWorldConfigPath.BIOME.key(), "PLAINS");
+        Biome biome = null;
+        try {
+            biome = Registry.BIOME.get(NamespacedKey.minecraft(name.trim().toLowerCase(java.util.Locale.ROOT)));
+        } catch (IllegalArgumentException ignored) {
+            // not a valid key, fall through to plains
+        }
+        final Biome only = biome != null ? biome : Biome.PLAINS;
+        return new BiomeProvider() {
+            @Override
+            public Biome getBiome(WorldInfo info, int x, int y, int z) {
+                return only;
+            }
+
+            @Override
+            public List<Biome> getBiomes(WorldInfo info) {
+                return List.of(only);
+            }
+        };
+    }
 
     @Override
     public List<BlockPopulator> getDefaultPopulators(World world) {

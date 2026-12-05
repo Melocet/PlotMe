@@ -37,8 +37,8 @@ public class Plot {
      * resolve their own behaviour from it.
      */
     private final HashSet<PlotId> mergedWith = new HashSet<>();
-    private final Vector plotTopLoc;
-    private final Vector plotBottomLoc;
+    private Vector plotTopLoc;
+    private Vector plotBottomLoc;
     private final String createdDate;
     private String owner = "Unknown";
     private UUID ownerId = UUID.randomUUID();
@@ -285,7 +285,8 @@ public class Plot {
     }
 
     public String getPlotProperty(String pluginname, String property) {
-        return metadata.get(pluginname).get(property);
+        Map<String, String> props = metadata.get(pluginname);
+        return props == null ? null : props.get(property);
     }
 
     public boolean setPlotProperty(String pluginname, String property, String value) {
@@ -396,17 +397,22 @@ public class Plot {
         this.internalID = internalID;
     }
 
+    /**
+     * Number of players who like this plot. The likers set is the source of truth; the stored
+     * plotLikes column is only a cache of its size (older rows without likers keep their count).
+     */
     public int getLikes() {
-        return likes;
+        return likers.isEmpty() ? Math.max(0, likes) : likers.size();
     }
 
     public void setLikes(int likes) {
         this.likes = likes;
     }
 
+    /** Adds the player's like; {@code likes} is ignored, a player counts once. */
     public void addLike(int likes, UUID player) {
-        this.getLikers().add(player);
-        this.likes = likes;
+        likers.add(player);
+        this.likes = likers.size();
     }
 
     public String getPlotName() {
@@ -446,6 +452,12 @@ public class Plot {
 
     public Vector getPlotBottomLoc() {
         return plotBottomLoc;
+    }
+
+    /** New corners after the plot moved to another id (see {@code PlotMeCoreManager#movePlot}). */
+    public void setCorners(Vector topLoc, Vector bottomLoc) {
+        this.plotTopLoc = topLoc;
+        this.plotBottomLoc = bottomLoc;
     }
 
     public int getBottomX() {
@@ -544,9 +556,11 @@ public class Plot {
         return !likers.contains(uniqueId);
     }
 
+    /** Removes the player's like, if they had one. */
     public void removeLike(int i, UUID uniqueId) {
-        likes -= i;
-        likers.remove(uniqueId);
+        if (likers.remove(uniqueId)) {
+            likes = likers.size();
+        }
     }
 
     public Optional<AccessLevel> isMember(String allowed) {

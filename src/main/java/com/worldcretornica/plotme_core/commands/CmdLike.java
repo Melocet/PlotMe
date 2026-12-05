@@ -36,6 +36,7 @@ public class CmdLike extends PlotCommand {
                     player.sendMessage(MessageFormat.format("§aAdded like to plot §b{0}§r", plot.getId().getID()));
                 } else {
                     plot.removeLike(1, player.getUniqueId());
+                    plugin.getSqlManager().savePlot(plot);
                     player.sendMessage(MessageFormat.format("§eRemoved like from plot §b{0}§r", plot.getId().getID()));
                 }
             } else {
