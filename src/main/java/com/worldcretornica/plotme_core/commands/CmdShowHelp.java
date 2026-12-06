@@ -94,6 +94,9 @@ public class CmdShowHelp extends PlotCommand {
         if (player.hasPermission(PermissionNames.ADMIN_INACTIVE)) {
             allowed_commands.add("inactive");
         }
+        if (player.hasPermission(PermissionNames.USER_SCHEMATIC) || player.hasPermission(PermissionNames.ADMIN_SCHEMATIC)) {
+            allowed_commands.add("schematic");
+        }
         if (player.hasPermission(PermissionNames.ADMIN_ADDTIME)) {
             allowed_commands.add("addtime");
         }
@@ -260,6 +263,9 @@ public class CmdShowHelp extends PlotCommand {
             } else if ("weanywhere".equalsIgnoreCase(allowedCommand)) {
                 player.sendMessage(C("CmdWEAnywhereUsage"));
                 player.sendMessage(C("HelpWEAnywhere"));
+            } else if ("schematic".equalsIgnoreCase(allowedCommand)) {
+                player.sendMessage(C("CmdSchematicUsage"));
+                player.sendMessage(C("HelpSchematic"));
             } else if ("inactive".equalsIgnoreCase(allowedCommand)) {
                 player.sendMessage(C("CmdInactiveUsage"));
                 player.sendMessage(C("HelpInactive"));

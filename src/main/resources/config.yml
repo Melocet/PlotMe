@@ -18,6 +18,10 @@ PlotEnterAnnouncement: false
 ExpirePlotCleanup: false
 ExpirePlotCleanupTimer: 90
 tp-delay: 0
+# /plotme schematic (needs WorldEdit): saved files per player, seconds between loads, largest file
+schematic-limit: 10
+schematic-cooldown-seconds: 60
+schematic-max-file-kb: 2048
 autoSpiralMax: 50
 
 # Cost (Vault currency) the player must pay to /plotme merge two of their

@@ -37,6 +37,9 @@ public class PermissionNames {
     public static final String ADMIN_ADD = "PlotMe.admin.add";
     public static final String ADMIN_EXPIRED = "PlotMe.admin.expired";
     public static final String ADMIN_INACTIVE = "plotme.admin.inactive";
+    /** Not under plotme.use: a plotme.use.* wildcard must not hand it out by accident. */
+    public static final String USER_SCHEMATIC = "plotme.schematic";
+    public static final String ADMIN_SCHEMATIC = "plotme.admin.schematic";
     public static final String ADMIN_CLEAR = "PlotMe.admin.clear";
     public static final String ADMIN_CLAIM_OTHER = "PlotMe.admin.claim.other";
     public static final String ADMIN_WEANYWHERE = "PlotMe.weanywhere";

@@ -71,6 +71,13 @@ public class PlotMeSpool implements Runnable {
                     genmanager.adjustPlotFor(first.getPlot(), false, false, false);
                 }
                 clearList.removeFirst();
+                if (first.getAfterClear() != null) {
+                    try {
+                        first.getAfterClear().run();
+                    } catch (RuntimeException e) {
+                        plugin.getLogger().log(java.util.logging.Level.WARNING, "Error after clearing plot " + first.getPlot().getId(), e);
+                    }
+                }
                 if (first.getSender() != null) {
                     first.getSender().sendMessage(
                             plugin.C("WordPlot") + " "

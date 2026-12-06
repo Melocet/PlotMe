@@ -32,6 +32,7 @@ import com.worldcretornica.plotme_core.commands.CmdReset;
 import com.worldcretornica.plotme_core.commands.CmdResetExpired;
 import com.worldcretornica.plotme_core.commands.CmdSell;
 import com.worldcretornica.plotme_core.commands.CmdSetOwner;
+import com.worldcretornica.plotme_core.commands.CmdSchematic;
 import com.worldcretornica.plotme_core.commands.CmdShowHelp;
 import com.worldcretornica.plotme_core.commands.CmdTP;
 import com.worldcretornica.plotme_core.commands.CmdTrust;
@@ -79,6 +80,7 @@ public class CommandExBase {
         registerCommand(new CmdTrust(api));
         registerCommand(new CmdLike(api));
         registerCommand(new CmdSetOwner(api));
+        registerCommand(new CmdSchematic(api));
         registerCommand(new CmdShowHelp(api));
         registerCommand(new CmdTP(api));
         registerCommand(new CmdUndeny(api));

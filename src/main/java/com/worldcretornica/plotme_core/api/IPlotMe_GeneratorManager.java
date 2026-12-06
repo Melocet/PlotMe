@@ -105,4 +105,14 @@ public interface IPlotMe_GeneratorManager {
     default int setBiomeRegion(IWorld world, int minX, int maxX, int minZ, int maxZ, String biome) {
         return 0;
     }
+
+    /** The block below the plot floor in a fresh plot. */
+    default org.bukkit.block.data.BlockData getFillBlockData() {
+        return org.bukkit.Material.DIRT.createBlockData();
+    }
+
+    /** The plot floor block of a fresh plot (at ground height). */
+    default org.bukkit.block.data.BlockData getFloorBlockData() {
+        return org.bukkit.Material.GRASS_BLOCK.createBlockData();
+    }
 }

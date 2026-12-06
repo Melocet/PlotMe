@@ -64,9 +64,15 @@ permissions:
         plotme.admin.protect: true
         plotme.admin.trust: true
         plotme.admin.inactive: true
+        plotme.admin.schematic: true
         plotme.admin.reload: true
         plotme.admin.middle: true
         plotme.admin.flag: true
+    plotme.schematic:
+      description: /plotme schematic on your own plot (needs WorldEdit)
+      default: false
+    plotme.admin.schematic:
+      description: /plotme schematic on any plot, no limit or cooldown
     plotme.unblock.*:
       description: Unblocks a certain item that was blocked in the config
     plotme.use.menu:

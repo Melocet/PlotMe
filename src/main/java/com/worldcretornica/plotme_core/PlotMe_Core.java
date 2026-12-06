@@ -303,8 +303,14 @@ public class PlotMe_Core {
     }
 
     public void addPlotToClear(Plot plot, ClearReason reason, ICommandSender sender) {
+        addPlotToClear(plot, reason, sender, null);
+    }
+
+    public void addPlotToClear(Plot plot, ClearReason reason, ICommandSender sender, Runnable afterClear) {
         getLogger().log(Level.FINE, "plot to clear add {0}", plot.getId());
-        PlotMeSpool.clearList.add(new ClearEntry(plot, reason, sender));
+        ClearEntry entry = new ClearEntry(plot, reason, sender);
+        entry.setAfterClear(afterClear);
+        PlotMeSpool.clearList.add(entry);
         if (sender != null) {
             sender.sendMessage("§eClearing Plot §b" + plot.getId().getID() + "§r");
         }

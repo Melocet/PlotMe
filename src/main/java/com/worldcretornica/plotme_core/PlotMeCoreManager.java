@@ -732,13 +732,18 @@ public class PlotMeCoreManager {
      * @param reason The reason they will be cleared. The cause can be: EXPIRED, RESET, CLEAR
      */
     public void clear(Plot plot, ICommandSender sender, ClearReason reason) {
+        clear(plot, sender, reason, null);
+    }
+
+    /** Same, then runs {@code afterClear} on the main thread once the plot is clear. */
+    public void clear(Plot plot, ICommandSender sender, ClearReason reason, Runnable afterClear) {
         // Entities go when the spool starts and again when it ends (DefaultPlotManager#clear, PlotMeSpool).
         if (reason.equals(ClearReason.Clear)) {
             adjustWall(plot, true);
         } else {
             adjustWall(plot, false);
         }
-        plugin.addPlotToClear(plot, reason, sender);
+        plugin.addPlotToClear(plot, reason, sender, afterClear);
     }
 
     /**

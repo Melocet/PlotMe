@@ -489,14 +489,22 @@ public class DefaultPlotManager extends AbstractGenManager {
     }
 
     @Override
+    public BlockData getFillBlockData() {
+        return MaterialParser.parseBlockData(wgc.getString(DefaultWorldConfigPath.FILL_BLOCK.key(), "3"));
+    }
+
+    @Override
+    public BlockData getFloorBlockData() {
+        return MaterialParser.parseBlockData(wgc.getString(DefaultWorldConfigPath.PLOT_FLOOR_BLOCK.key(), "2"));
+    }
+
+    @Override
     public void clear(Vector bottom, Vector top, PlotId plotId, ClearEntry entry) {
         clearEntities(bottom, top);
         World w = ((BukkitWorld) world).getWorld();
 
-        BlockData fillBlock = MaterialParser.parseBlockData(
-                wgc.getString(DefaultWorldConfigPath.FILL_BLOCK.key(), "3"));
-        BlockData plotFloorBlock = MaterialParser.parseBlockData(
-                wgc.getString(DefaultWorldConfigPath.PLOT_FLOOR_BLOCK.key(), "2"));
+        BlockData fillBlock = getFillBlockData();
+        BlockData plotFloorBlock = getFloorBlockData();
 
         // One entry per chunk the plot touches; all of them start loading now, off the main thread.
         for (int cx = bottom.getBlockX() >> 4; cx <= top.getBlockX() >> 4; ++cx) {

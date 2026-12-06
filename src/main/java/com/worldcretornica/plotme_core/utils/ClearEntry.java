@@ -20,6 +20,16 @@ public class ClearEntry {
      * faster than it drains and the clear would never complete.
      */
     public boolean populated = false;
+    /** Runs on the main thread once the plot is clear (used by /plotme schematic import). */
+    private Runnable afterClear;
+
+    public Runnable getAfterClear() {
+        return afterClear;
+    }
+
+    public void setAfterClear(Runnable afterClear) {
+        this.afterClear = afterClear;
+    }
 
     public ClearEntry(Plot plot, ClearReason reason, ICommandSender sender) {
 
