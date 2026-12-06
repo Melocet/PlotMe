@@ -5,6 +5,10 @@
 # see plain text -- this matches PlotMe's pre-color behavior.
 use-legacy-texts: false
 
+# Looks for a newer PlotMe on Modrinth (on start, then every 6 hours) and tells the console and
+# plotme.admin players. Nothing else is sent; false turns it off.
+update-check: true
+
 usemySQL: false
 mySQLconn: jdbc:mysql://localhost:3306/minecraft
 mySQLuname: root

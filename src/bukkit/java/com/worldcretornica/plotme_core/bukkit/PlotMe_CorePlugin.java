@@ -58,6 +58,7 @@ public class PlotMe_CorePlugin extends JavaPlugin implements Listener {
         plotme.registerServerBridge(serverObjectBuilder);
         getAPI().enable();
         doMetric();
+        if (getConfig().getBoolean("update-check", true)) new UpdateChecker(this).start();
 
         //Register Bukkit Events
         PluginManager pm = getServer().getPluginManager();
@@ -158,8 +159,8 @@ public class PlotMe_CorePlugin extends JavaPlugin implements Listener {
     }
 
     private void doMetric() {
-        // bStats plugin ID for PlotMe-Core (modern fork).
-        Metrics metrics = new Metrics(this, 24000);
+        // bStats plugin ID: https://bstats.org/plugin/bukkit/PlotMe/35919
+        Metrics metrics = new Metrics(this, 35919);
         final PlotMeCoreManager manager = PlotMeCoreManager.getInstance();
 
         metrics.addCustomChart(new SingleLineChart("plotworlds",
