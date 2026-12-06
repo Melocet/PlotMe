@@ -80,7 +80,7 @@ public class CmdHome extends PlotCommand {
                     }
                     IOfflinePlayer offlinePlayer = serverBridge.getOfflinePlayer(args[2]);
                     if (offlinePlayer == null) {
-                        player.sendMessage("§cError in Home Command!");
+                        player.sendMessage("§cNo player found by that name: §b" + args[2]);
                         return true;
                     }
                     uuid = offlinePlayer.getUniqueId();

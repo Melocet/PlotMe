@@ -38,7 +38,7 @@ public class CmdShowHelp extends PlotCommand {
         if (player.hasPermission(PermissionNames.USER_CLAIM)) {
             allowed_commands.add("claim");
         }
-        if (player.hasPermission("PlotMe.use.claim.other")) {
+        if (player.hasPermission(PermissionNames.ADMIN_CLAIM_OTHER)) {
             allowed_commands.add("claim.other");
         }
         if (player.hasPermission(PermissionNames.USER_AUTO)) {

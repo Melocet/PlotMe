@@ -18,8 +18,6 @@ public interface IWorld {
      */
     String getName();
 
-    File getWorldFolder();
-
     UUID getUUID();
 
     void refreshChunk(int x, int z);
@@ -29,10 +27,4 @@ public interface IWorld {
     IWorldBorder getWorldBorder();
 
     IBlock getBlockAt(Vector add);
-
-    void getBiome(Vector position);
-
-    List<IEntity> getEntities();
-
-    Entity spawnEntity(Location etloc, EntityType entitytype);
 }

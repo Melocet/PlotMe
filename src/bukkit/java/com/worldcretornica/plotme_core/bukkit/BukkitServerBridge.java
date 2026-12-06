@@ -38,13 +38,11 @@ public class BukkitServerBridge extends IServerBridge {
         this.plotMeCorePlugin = plotMeCorePlugin;
     }
 
-    /**
-     * @return the web-map marker dispatcher, or {@code null} if {@link #setupHooks()}
-     *         hasn't run yet. Used by {@link com.worldcretornica.plotme_core.PlotMe_Core#reload()}
-     *         to repopulate markers after config changes.
-     */
-    public WebMapDispatcher getWebMapDispatcher() {
-        return webMapDispatcher;
+    @Override
+    public void removeWebMapMarker(com.worldcretornica.plotme_core.Plot plot) {
+        if (webMapDispatcher != null) {
+            webMapDispatcher.remove(plot);
+        }
     }
 
     @Override
@@ -60,17 +58,18 @@ public class BukkitServerBridge extends IServerBridge {
     }
 
     @Override public IOfflinePlayer getOfflinePlayer(String string) {
-        OfflinePlayer player = Bukkit.getOfflinePlayer(string);
+        // Online first, then the server's own user cache. Bukkit.getOfflinePlayer(String) would ask
+        // Mojang on a miss and freeze the main thread until it answers; a name this server has
+        // never seen has no plots or memberships here anyway, so null is the right answer.
+        OfflinePlayer player = Bukkit.getPlayerExact(string);
+        if (player == null) {
+            player = Bukkit.getOfflinePlayerIfCached(string);
+        }
         if (player == null) {
             return null;
         } else {
             return new BukkitOfflinePlayer(player);
         }
-    }
-
-    @Override
-    public int scheduleSyncRepeatingTask(Runnable func, long delay, long period) {
-        return Bukkit.getScheduler().scheduleSyncRepeatingTask(plotMeCorePlugin, func, delay, period);
     }
 
     @Override
@@ -117,11 +116,6 @@ public class BukkitServerBridge extends IServerBridge {
     @Override
     public void runTaskAsynchronously(Runnable runnable) {
         Bukkit.getScheduler().runTaskAsynchronously(plotMeCorePlugin, runnable);
-    }
-
-    @Override
-    public void runTaskLaterAsynchronously(Runnable runnable, long delay) {
-        Bukkit.getScheduler().runTaskLaterAsynchronously(PlotMe_CorePlugin.getInstance(), runnable, delay);
     }
 
     @Override
@@ -215,14 +209,6 @@ public class BukkitServerBridge extends IServerBridge {
         }
 
         return worlds;
-    }
-
-    public void clearBukkitPlayerMap() {
-        PlotMe_CorePlugin.getInstance().getBukkitPlayerMap().clear();
-    }
-
-    public File getWorldFolder() {
-        return plotMeCorePlugin.getServer().getWorldContainer();
     }
 
     public ConfigurationSection getDefaultWorld() {

@@ -13,9 +13,10 @@ import com.worldcretornica.plotme_core.utils.ClearEntry;
  * per chunk overlapping the plot; this runnable then drains that queue.
  *
  * Tick budget: each run spends at most ~{@link #MAX_NANOS_PER_TICK}. A chunk is cleared in
- * resumable 16-high slices ({@link ChunkEntry#step}), so even a fully built 50x50 plot never
+ * resumable 16-high sections ({@link ChunkEntry#step}), so even a fully built 50x50 plot never
  * stalls a tick; the chunk stays at the head of the queue until it is finished. At least one
- * slice runs per call so the clear always makes progress.
+ * section runs per call so the clear always makes progress. Chunks load asynchronously; while
+ * the head chunk is still loading the run simply ends and tries again next time.
  */
 public class PlotMeSpool implements Runnable {
 
@@ -62,6 +63,8 @@ public class PlotMeSpool implements Runnable {
                 // This plot is done: finalize it and move on.
                 IPlotMe_GeneratorManager genmanager =
                         PlotMeCoreManager.getInstance().getGenManager(first.getPlot().getWorld());
+                // Entities whose chunks only loaded during the clear (and anything that wandered in).
+                genmanager.clearEntities(first.getPlot().getPlotBottomLoc(), first.getPlot().getPlotTopLoc());
                 if (first.getReason().equals(ClearReason.Clear)) {
                     genmanager.adjustPlotFor(first.getPlot(), true, first.getPlot().isProtected(), first.getPlot().isForSale());
                 } else {
@@ -85,6 +88,9 @@ public class PlotMeSpool implements Runnable {
                 return;
             }
             ChunkEntry next = first.chunkqueue.peek();
+            if (!next.ready()) {
+                return; // still loading off the main thread; try again next run
+            }
             if (next.step(deadline)) {
                 first.chunkqueue.poll();
             }

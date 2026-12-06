@@ -179,16 +179,6 @@ public abstract class Database {
     protected abstract void createTables();
 
     /**
-     * Get the number of plots in the world
-     * @param world plotworld to check
-     * @return number of plots in the world
-     */
-    public int getWorldPlotCount(IWorld world) {
-        Map<PlotId, Plot> worldPlots = plots.get(world);
-        return worldPlots == null ? 0 : worldPlots.size();
-    }
-
-    /**
      * Get the number of plots in the database
      * @return number of plots in the world
      */
@@ -370,32 +360,27 @@ public abstract class Database {
         }
     }
 
+    /** The plot's rows in every table, in one transaction: one commit (one disk sync) per plot instead of six. */
     private void deletePlotFromStorage(Plot plot) {
-        deleteAllFromLocked(plot.getInternalID(), "plotmecore_allowed");
-        deleteAllFromLocked(plot.getInternalID(), "plotmecore_denied");
-        deleteAllFromLocked(plot.getInternalID(), "plotmecore_metadata");
-        deleteAllFromLocked(plot.getInternalID(), "plotmecore_likes");
-        deleteAllFromLocked(plot.getInternalID(), "plotmecore_merged");
-        deleteAllFromLocked(plot.getInternalID(), "plotmecore_plots");
-    }
-
-    public void deleteAllFrom(final long internalID, final String table) {
-        synchronized (flushLock) {
-            deleteAllFromLocked(internalID, table);
-        }
-    }
-
-    private void deleteAllFromLocked(final long internalID, final String table) {
+        long id = plot.getInternalID();
         try (Statement statement = getConnection().createStatement()) {
-            statement.execute("DELETE FROM " + table + " WHERE plot_id = " + internalID);
+            for (String table : new String[]{"plotmecore_allowed", "plotmecore_denied", "plotmecore_metadata",
+                    "plotmecore_likes", "plotmecore_merged", "plotmecore_plots"}) {
+                statement.addBatch("DELETE FROM " + table + " WHERE plot_id = " + id);
+            }
+            statement.executeBatch();
             getConnection().commit();
         } catch (SQLException e) {
-            plugin.getLogger().severe("Error deleting plot " + internalID + "'s data from table: " + table);
-            plugin.getLogger().severe("Details: " + e.getMessage());
-            plugin.getLogger().severe("Error Code: " + e.getErrorCode());
-            plugin.getLogger().severe("SQLState: " + e.getSQLState());
+            try {
+                getConnection().rollback();
+            } catch (SQLException ignored) {
+                // the connection is gone; the next getConnection() opens a new one
+            }
+            plugin.getLogger().severe("Error deleting plot " + id + " (" + plot.getId() + "): " + e.getMessage()
+                    + " [" + e.getErrorCode() + ", " + e.getSQLState() + "]");
         }
     }
+
 
 
     /**
@@ -415,21 +400,6 @@ public abstract class Database {
             }
         }
         return List.copyOf(filter);
-    }
-
-    /**
-     * Placeholder.
-     *
-     * @param world
-     * @param uuid
-     * @return owned plots. unmodifiable.
-     */
-    public List<Plot> getOwnedPlots(final IWorld world, final UUID uuid) {
-        Map<PlotId, Plot> worldPlots = plots.get(world);
-        if (worldPlots == null) return List.of();
-        return worldPlots.values().stream()
-                .filter(plot -> plot.getOwnerId().equals(uuid) && plot.getWorld().equals(world))
-                .collect(Collectors.toUnmodifiableList());
     }
 
     public void loadPlotsAsynchronously(final IWorld world) {

@@ -121,7 +121,7 @@ public class BukkitPlotListener implements Listener {
         if (member.get() == Plot.AccessLevel.TRUSTED && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
             return Access.DENIED;
         }
-        return api.isPlotLocked(plot.getId()) ? Access.LOCKED : Access.OK;
+        return api.isPlotLocked(plot.getWorld(), plot.getId()) ? Access.LOCKED : Access.OK;
     }
 
     /**
@@ -159,7 +159,7 @@ public class BukkitPlotListener implements Listener {
      */
     private boolean sameArea(org.bukkit.Location a, org.bukkit.Location b) {
         Plot pa = manager.getPlotOrMergedRoad(BukkitUtil.adapt(a));
-        if (pa == null || api.isPlotLocked(pa.getId())) {
+        if (pa == null || api.isPlotLocked(pa.getWorld(), pa.getId())) {
             return false;
         }
         Plot pb = manager.getPlotOrMergedRoad(BukkitUtil.adapt(b));
@@ -202,7 +202,7 @@ public class BukkitPlotListener implements Listener {
                         player.sendMessage(api.C("CannotBuild"));
                         event.setCancelled(true);
                         return;
-                    } else if (api.isPlotLocked(plot.getId())) {
+                    } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                         player.sendMessage(api.C("PlotLocked"));
                         event.setCancelled(true);
                     }
@@ -249,7 +249,7 @@ public class BukkitPlotListener implements Listener {
                         player.sendMessage(api.C("CannotBuild"));
                         event.setCancelled(true);
                         return;
-                    } else if (api.isPlotLocked(plot.getId())) {
+                    } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                         player.sendMessage(api.C("PlotLocked"));
                         event.setCancelled(true);
                     }
@@ -293,7 +293,7 @@ public class BukkitPlotListener implements Listener {
                     if (member.get().equals(Plot.AccessLevel.TRUSTED) && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
                         player.sendMessage(api.C("CannotBuild"));
                         event.setCancelled(true);
-                    } else if (api.isPlotLocked(plot.getId())) {
+                    } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                         player.sendMessage(api.C("PlotLocked"));
                         event.setCancelled(true);
                     }
@@ -328,7 +328,7 @@ public class BukkitPlotListener implements Listener {
                     if (member.get().equals(Plot.AccessLevel.TRUSTED) && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
                         player.sendMessage(api.C("CannotBuild"));
                         event.setCancelled(true);
-                    } else if (api.isPlotLocked(plot.getId())) {
+                    } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                         player.sendMessage(api.C("PlotLocked"));
                         event.setCancelled(true);
                     }
@@ -402,7 +402,7 @@ public class BukkitPlotListener implements Listener {
                 event.setCancelled(true);
                 return;
             }
-            if (api.isPlotLocked(id)) {
+            if (api.isPlotLocked(location.getWorld(), id)) {
                 event.setCancelled(true);
                 return;
             }
@@ -428,7 +428,7 @@ public class BukkitPlotListener implements Listener {
             if (id == null) {
                 event.setCancelled(true);
             } else {
-                event.setCancelled(api.isPlotLocked(id));
+                event.setCancelled(api.isPlotLocked(location.getWorld(), id));
 
             }
         }
@@ -444,7 +444,7 @@ public class BukkitPlotListener implements Listener {
             if (id == null) {
                 event.setCancelled(true);
             } else {
-                event.setCancelled(api.isPlotLocked(id));
+                event.setCancelled(api.isPlotLocked(location.getWorld(), id));
 
             }
         }
@@ -460,7 +460,7 @@ public class BukkitPlotListener implements Listener {
             if (id == null) {
                 event.setCancelled(true);
             } else {
-                event.setCancelled(api.isPlotLocked(id));
+                event.setCancelled(api.isPlotLocked(location.getWorld(), id));
 
             }
         }
@@ -486,7 +486,7 @@ public class BukkitPlotListener implements Listener {
             if (id == null) {
                 event.setCancelled(true);
             } else {
-                event.setCancelled(api.isPlotLocked(id));
+                event.setCancelled(api.isPlotLocked(location.getWorld(), id));
             }
         }
     }
@@ -595,7 +595,7 @@ public class BukkitPlotListener implements Listener {
                     if (member.isPresent()) {
                         if (member.get().equals(Plot.AccessLevel.TRUSTED) && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
                             event.setCancelled(true);
-                        } else if (api.isPlotLocked(plot.getId())) {
+                        } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                             event.setCancelled(true);
                         }
                     } else {
@@ -630,7 +630,7 @@ public class BukkitPlotListener implements Listener {
                     if (member.get().equals(Plot.AccessLevel.TRUSTED) && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
                         player.sendMessage(api.C("CannotBuild"));
                         event.setCancelled(true);
-                    } else if (api.isPlotLocked(plot.getId())) {
+                    } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                         player.sendMessage(api.C("PlotLocked"));
                         event.setCancelled(true);
                     }
@@ -682,7 +682,7 @@ public class BukkitPlotListener implements Listener {
                         if (member.get().equals(Plot.AccessLevel.TRUSTED) && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
                             event.getPlayer().sendMessage(api.C("CannotBuild"));
                             event.setCancelled(true);
-                        } else if (api.isPlotLocked(plot.getId())) {
+                        } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                             event.getPlayer().sendMessage(api.C("PlotLocked"));
                             event.setCancelled(true);
                         }
@@ -1083,7 +1083,7 @@ public class BukkitPlotListener implements Listener {
                     if (member.get().equals(Plot.AccessLevel.TRUSTED) && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
                         event.getPlayer().sendMessage(api.C("CannotBuild"));
                         event.setCancelled(true);
-                    } else if (api.isPlotLocked(plot.getId())) {
+                    } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                         event.getPlayer().sendMessage(api.C("PlotLocked"));
                         event.setCancelled(true);
                     }
@@ -1194,7 +1194,7 @@ public class BukkitPlotListener implements Listener {
                     if (member.get().equals(Plot.AccessLevel.TRUSTED) && !api.getServerBridge().getOfflinePlayer(plot.getOwnerId()).isOnline()) {
                         player.sendMessage(api.C("CannotBuild"));
                         event.setCancelled(true);
-                    } else if (api.isPlotLocked(plot.getId())) {
+                    } else if (api.isPlotLocked(plot.getWorld(), plot.getId())) {
                         player.sendMessage(api.C("PlotLocked"));
                         event.setCancelled(true);
                     }

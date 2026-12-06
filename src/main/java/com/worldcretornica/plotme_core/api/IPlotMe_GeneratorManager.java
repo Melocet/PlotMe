@@ -18,8 +18,6 @@ public interface IPlotMe_GeneratorManager {
 
     void fillRoad(PlotId id1, PlotId id2);
 
-    void fillMiddleRoad(PlotId id1, PlotId id2);
-
     /**
      * Clear the central path-width x path-width intersection where the four
      * roads meet between the 2x2 cluster {@code nw / ne / sw / se}. Without
@@ -74,27 +72,11 @@ public interface IPlotMe_GeneratorManager {
 
     Vector getPlotTopLoc(PlotId id);
 
-    void refreshPlotChunks(PlotId id);
-
-    Vector getTop(PlotId id);
-
-    Vector getBottom(PlotId id);
-
     void clear(Vector bottom, Vector top, PlotId clearMap, ClearEntry entry);
 
     void adjustPlotFor(Plot id, boolean claimed, boolean protect, boolean forSale);
 
-    boolean isBlockInPlot(PlotId id, Vector location);
-
     boolean movePlot(PlotId idFrom, PlotId idTo);
-
-    int bottomX(PlotId id);
-
-    int bottomZ(PlotId id);
-
-    int topX(PlotId id);
-
-    int topZ(PlotId id);
 
     Location getPlotHome(PlotId id);
 

@@ -43,10 +43,6 @@ public class BukkitWorld implements IWorld {
         return world;
     }
 
-    public File getWorldFolder() {
-        return world.getWorldFolder();
-    }
-
     @Override
     public int hashCode() {
         return getUUID().hashCode();
@@ -83,24 +79,6 @@ public class BukkitWorld implements IWorld {
     @Override
     public IBlock getBlockAt(Vector add) {
         return getBlockAt(add.getBlockX(), add.getBlockY(), add.getBlockZ());
-    }
-
-    @Override public void getBiome(Vector position) {
-
-    }
-
-    @Override
-    public List<IEntity> getEntities() {
-        List<IEntity> bukkitEntites = new ArrayList<>(world.getEntities().size());
-        for (Entity entity : world.getEntities()) {
-            bukkitEntites.add(BukkitUtil.adapt(entity));
-        }
-        return bukkitEntites;
-    }
-
-    @Override
-    public Entity spawnEntity(Location etloc, EntityType entitytype) {
-        return world.spawnEntity(etloc, entitytype);
     }
 
 }

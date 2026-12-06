@@ -17,9 +17,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import javax.inject.Singleton;
 
-@Singleton
 public class PlotMeCoreManager {
 
     private static final PlotMeCoreManager INSTANCE = new PlotMeCoreManager();
@@ -53,7 +51,9 @@ public class PlotMeCoreManager {
         disposeMergedPlot(plot);
         removeSellSign(plot);
         removeOwnerSign(plot);
-        return plugin.getSqlManager().deletePlot(plot);
+        boolean deleted = plugin.getSqlManager().deletePlot(plot);
+        plugin.getServerBridge().removeWebMapMarker(plot);
+        return deleted;
     }
 
     /**
@@ -440,54 +440,6 @@ public class PlotMeCoreManager {
     }
 
     /**
-     * Get the x coordinate at the bottom of the plot
-     *
-     * @param id    plot id
-     * @param world
-     * @return bottom x coordinate of the plot
-     */
-    @Deprecated
-    public int bottomX(PlotId id, IWorld world) {
-        return getGenManager(world).bottomX(id);
-    }
-
-    /**
-     * Get the x coordinate at the top of the plot
-     *
-     * @param id    plot id
-     * @param world
-     * @return top x coordinate of the plot
-     */
-    @Deprecated
-    public int topX(PlotId id, IWorld world) {
-        return getGenManager(world).topX(id);
-    }
-
-    /**
-     * Get the z coordinate at the bottom of the plot
-     *
-     * @param id    plot id
-     * @param world
-     * @return bottom z coordinate of the plot
-     */
-    @Deprecated
-    public int bottomZ(PlotId id, IWorld world) {
-        return getGenManager(world).bottomZ(id);
-    }
-
-    /**
-     * Get the z coordinate at the top of the plot
-     *
-     * @param id    plot id
-     * @param world
-     * @return top z coordinate of the plot
-     */
-    @Deprecated
-    public int topZ(PlotId id, IWorld world) {
-        return getGenManager(world).topZ(id);
-    }
-
-    /**
      * Get the plot home location of a plot.
      *
      * Returns null when the world has no registered generator manager.
@@ -582,102 +534,6 @@ public class PlotMeCoreManager {
      */
     public PlotMapInfo getMap(IEntity player) {
         return getMap(player.getWorld());
-    }
-
-    /**
-     * Walks the 8 neighbours of the freshly-claimed plot {@code id} in
-     * {@code world}. For every adjacent neighbour that shares an owner with
-     * the center plot, fills the road between them with floor blocks (so the
-     * two plots visually become one). For every diagonal that is fully
-     * surrounded by same-owner plots (the 2x2 corner case), fills the small
-     * road-intersection square too.
-     *
-     * Modernized from the pre-rewrite version that used {@code String} plot
-     * ids and looked up plots in a synthetic map. We now:
-     *   - take a typed {@link PlotId} and {@link IWorld};
-     *   - resolve neighbours through {@link #getPlotById(PlotId, IWorld)} so the
-     *     SQL cache is consulted;
-     *   - compare ownership by {@link Plot#getOwnerId()} (UUID) instead of
-     *     display name, because the old name-based check broke on renames
-     *     and case-mismatches;
-     *   - call into the generator's road-fill helpers, which only take the
-     *     two plot ids (no world arg: they read it off their bound world).
-     *
-     * Also persists the link by adding each adjacent neighbour to the
-     * center's {@link Plot#getMergedWith()} set (and vice versa) and marking
-     * both plots dirty.
-     */
-    public void adjustLinkedPlots(PlotId id, IWorld world) {
-        IPlotMe_GeneratorManager genMan = getGenManager(world);
-        if (genMan == null) {
-            return;
-        }
-
-        int x = id.x();
-        int z = id.z();
-
-        Plot p11 = getPlotById(id, world);
-        if (p11 == null) {
-            return;
-        }
-
-        Plot p01 = getPlotById(new PlotId(x - 1, z), world);
-        Plot p10 = getPlotById(new PlotId(x, z - 1), world);
-        Plot p12 = getPlotById(new PlotId(x, z + 1), world);
-        Plot p21 = getPlotById(new PlotId(x + 1, z), world);
-        Plot p00 = getPlotById(new PlotId(x - 1, z - 1), world);
-        Plot p02 = getPlotById(new PlotId(x - 1, z + 1), world);
-        Plot p20 = getPlotById(new PlotId(x + 1, z - 1), world);
-        Plot p22 = getPlotById(new PlotId(x + 1, z + 1), world);
-
-        if (sameOwner(p01, p11)) {
-            genMan.fillRoad(p01.getId(), p11.getId());
-            linkMergedPlots(p01, p11);
-        }
-        if (sameOwner(p10, p11)) {
-            genMan.fillRoad(p10.getId(), p11.getId());
-            linkMergedPlots(p10, p11);
-        }
-        if (sameOwner(p12, p11)) {
-            genMan.fillRoad(p12.getId(), p11.getId());
-            linkMergedPlots(p12, p11);
-        }
-        if (sameOwner(p21, p11)) {
-            genMan.fillRoad(p21.getId(), p11.getId());
-            linkMergedPlots(p21, p11);
-        }
-
-        // 2x2 corner fills: only when the three other quadrants are also
-        // same-owner so we don't carve an isolated diagonal hole through
-        // someone else's plot.
-        if (sameOwner(p00, p11) && sameOwner(p10, p11) && sameOwner(p01, p11)) {
-            genMan.fillMiddleRoad(p00.getId(), p11.getId());
-            linkMergedPlots(p00, p11);
-        }
-        if (sameOwner(p10, p11) && sameOwner(p20, p11) && sameOwner(p21, p11)) {
-            genMan.fillMiddleRoad(p20.getId(), p11.getId());
-            linkMergedPlots(p20, p11);
-        }
-        if (sameOwner(p01, p11) && sameOwner(p02, p11) && sameOwner(p12, p11)) {
-            genMan.fillMiddleRoad(p02.getId(), p11.getId());
-            linkMergedPlots(p02, p11);
-        }
-        if (sameOwner(p12, p11) && sameOwner(p21, p11) && sameOwner(p22, p11)) {
-            genMan.fillMiddleRoad(p22.getId(), p11.getId());
-            linkMergedPlots(p22, p11);
-        }
-    }
-
-    /**
-     * Same-owner check that tolerates either side being null and prefers the
-     * stable UUID comparison over the legacy display-name match.
-     */
-    private static boolean sameOwner(Plot a, Plot b) {
-        if (a == null || b == null) return false;
-        if (a.getOwnerId() == null || b.getOwnerId() == null) {
-            return a.getOwner() != null && a.getOwner().equalsIgnoreCase(b.getOwner());
-        }
-        return a.getOwnerId().equals(b.getOwnerId());
     }
 
     /**
@@ -876,7 +732,7 @@ public class PlotMeCoreManager {
      * @param reason The reason they will be cleared. The cause can be: EXPIRED, RESET, CLEAR
      */
     public void clear(Plot plot, ICommandSender sender, ClearReason reason) {
-        getGenManager(plot.getWorld()).clearEntities(plot.getPlotBottomLoc(), plot.getPlotTopLoc());
+        // Entities go when the spool starts and again when it ends (DefaultPlotManager#clear, PlotMeSpool).
         if (reason.equals(ClearReason.Clear)) {
             adjustWall(plot, true);
         } else {
@@ -1106,7 +962,14 @@ public class PlotMeCoreManager {
     }
 
     public void UpdatePlayerNameFromId(final UUID uuid, final String name) {
+        // Only after a rename: rewriting every sign on each join loaded the chunks of all the
+        // player's plots on the main thread, and the new name was never stored anyway.
         for (final Plot plot : plugin.getSqlManager().getPlayerPlots(uuid)) {
+            if (name == null || name.equals(plot.getOwner())) {
+                continue;
+            }
+            plot.setOwner(name);
+            plugin.getSqlManager().savePlot(plot);
             setOwnerSign(plot);
         }
     }

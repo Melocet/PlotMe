@@ -48,7 +48,7 @@ public class CmdUndeny extends PlotCommand {
                     }
                     IOfflinePlayer offlinePlayer = serverBridge.getOfflinePlayer(denied);
                     if (offlinePlayer == null) {
-                        player.sendMessage("§cAn error occured while trying to remove §b" + args[1] + "§r");
+                        player.sendMessage("§cNo player found by that name: §b" + args[1]);
                         return true;
                     } else {
                         denied = offlinePlayer.getUniqueId().toString();

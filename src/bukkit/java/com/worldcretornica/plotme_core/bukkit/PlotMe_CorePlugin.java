@@ -157,10 +157,6 @@ public class PlotMe_CorePlugin extends JavaPlugin implements Listener {
         return plotme;
     }
 
-    public IServerBridge getServerObjectBuilder() {
-        return serverObjectBuilder;
-    }
-
     private void doMetric() {
         // bStats plugin ID for PlotMe-Core (modern fork).
         Metrics metrics = new Metrics(this, 24000);
@@ -201,13 +197,6 @@ public class PlotMe_CorePlugin extends JavaPlugin implements Listener {
             bukkitPlayerMap.put(player.getUniqueId(), bukkitplayer);
             return bukkitplayer;
         }
-    }
-
-    public IEntity wrapEntity(Entity entity) {
-        if (entity instanceof Player) {
-            return wrapPlayer((Player) entity);
-        }
-        return new BukkitEntity(entity);
     }
 
     public void removePlayer(UUID playerUUID) {

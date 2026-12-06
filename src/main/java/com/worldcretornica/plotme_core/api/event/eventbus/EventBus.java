@@ -190,7 +190,9 @@ public class EventBus implements EventManager {
         try {
             handler.handleEvent(event);
         } catch (Throwable t) {
-            //Just hope this doesn't happen. We can't log anything since the logger atm only works with Bukkit.
+            // One broken listener must not stop the others, but it shouldn't vanish silently either.
+            java.util.logging.Logger.getLogger("PlotMe").log(java.util.logging.Level.WARNING,
+                    "Error in a PlotMe event listener for " + event.getClass().getSimpleName(), t);
         }
     }
 

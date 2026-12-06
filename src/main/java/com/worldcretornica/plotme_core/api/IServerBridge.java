@@ -50,8 +50,6 @@ public abstract class IServerBridge {
 
     public abstract int runTaskTimerAsynchronously(Runnable task, long delay, long period);
 
-    public abstract int scheduleSyncRepeatingTask(Runnable func, long delay, long period);
-
     public abstract void cancelTask(int taskId);
 
     public abstract void scheduleSyncDelayedTask(Runnable task, int i);
@@ -63,6 +61,9 @@ public abstract class IServerBridge {
      * Default is a no-op so non-Bukkit platforms don't need to care.
      */
     public void refreshWebMapMarkers() {}
+
+    /** Takes the plot's web-map marker away (it was deleted). No-op without a web map. */
+    public void removeWebMapMarker(com.worldcretornica.plotme_core.Plot plot) {}
 
     public abstract Optional<Economy> getEconomy();
 
@@ -80,8 +81,6 @@ public abstract class IServerBridge {
     public abstract EconomyResponse depositPlayer(IOfflinePlayer currentBidder, double currentBid);
 
     public abstract void runTaskAsynchronously(Runnable runnable);
-
-    public abstract void runTaskLaterAsynchronously(Runnable runnable, long delay);
 
     /**
      * Resolve a user-typed biome name against the runtime registry.
@@ -147,8 +146,6 @@ public abstract class IServerBridge {
     }
 
     public abstract ConfigurationSection getDefaultWorld();
-
-    public abstract File getWorldFolder();
 
     public abstract void runTaskLater(Runnable runnable, long delay);
 }

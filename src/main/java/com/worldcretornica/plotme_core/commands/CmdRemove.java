@@ -55,7 +55,7 @@ public class CmdRemove extends PlotCommand {
                         } else {
                             IOfflinePlayer offlinePlayer = serverBridge.getOfflinePlayer(args[1]);
                             if (offlinePlayer == null) {
-                                player.sendMessage("§cAn error occured while trying to remove §b" + args[1] + "§r");
+                                player.sendMessage("§cNo player found by that name: §b" + args[1]);
                                 return true;
                             } else {
                                 allowed = offlinePlayer.getUniqueId().toString();

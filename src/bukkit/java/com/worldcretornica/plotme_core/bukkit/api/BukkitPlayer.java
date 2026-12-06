@@ -2,7 +2,6 @@ package com.worldcretornica.plotme_core.bukkit.api;
 
 import com.worldcretornica.plotme_core.PlotMe_Core;
 import com.worldcretornica.plotme_core.TeleportRunnable;
-import com.worldcretornica.plotme_core.api.IItemStack;
 import com.worldcretornica.plotme_core.api.IPlayer;
 import com.worldcretornica.plotme_core.api.IWorld;
 import com.worldcretornica.plotme_core.api.Location;
@@ -85,7 +84,7 @@ public class BukkitPlayer extends BukkitOfflinePlayer implements IPlayer {
             // canonical "[PlotMe]" prefix -- otherwise the tp-delay notice
             // would be the one chat string in the plugin without the tag.
             sendMessage(String.format("§eYou will be teleported in §b%d§e seconds.", plugin.getConfig().getInt("tp-delay")));
-            plugin.getServerBridge().runTaskLater(new TeleportRunnable(this, location), plugin.getConfig().getInt("tp-delay"));
+            plugin.getServerBridge().runTaskLater(new TeleportRunnable(this, location), 20L * plugin.getConfig().getInt("tp-delay")); // seconds -> ticks
         } else {
             setLocation(location);
         }
@@ -93,11 +92,6 @@ public class BukkitPlayer extends BukkitOfflinePlayer implements IPlayer {
 
     public Player getPlayer() {
         return player;
-    }
-
-    @Override
-    public IItemStack getItemInHand() {
-        return new BukkitItemStack(player.getItemInHand());
     }
 
     @Override

@@ -34,7 +34,7 @@ public class BukkitEntity implements IEntity {
     }
 
     @Override public void teleport(Location location, PlotMe_Core plugin) {
-        plugin.getServerBridge().runTaskLater(new TeleportRunnable(this, location), plugin.getConfig().getInt("tp-delay"));
+        plugin.getServerBridge().runTaskLater(new TeleportRunnable(this, location), 20L * plugin.getConfig().getInt("tp-delay")); // seconds -> ticks
     }
 
     /**

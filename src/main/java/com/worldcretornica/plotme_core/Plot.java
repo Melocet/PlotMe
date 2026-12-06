@@ -284,11 +284,6 @@ public class Plot {
         this.protect = protect;
     }
 
-    public String getPlotProperty(String pluginname, String property) {
-        Map<String, String> props = metadata.get(pluginname);
-        return props == null ? null : props.get(property);
-    }
-
     public boolean setPlotProperty(String pluginname, String property, String value) {
         if (!metadata.containsKey(pluginname)) {
             metadata.put(pluginname, new HashMap<String, String>());
@@ -419,10 +414,6 @@ public class Plot {
         return plotName;
     }
 
-    public void setPlotName(String plotName) {
-        this.plotName = plotName;
-    }
-
     /**
      * Do not use for teleporting players. It will suffocate or kill them.
      * @return
@@ -476,10 +467,6 @@ public class Plot {
         this.denied.addAll(denied);
     }
 
-    public void addMembers(HashMap<String, AccessLevel> allowed) {
-        this.allowed.putAll(allowed);
-    }
-
     /**
      * The live set of plot ids this plot is linked with. Returned by reference
      * so persistence / merge code can mutate it directly; callers that only
@@ -522,10 +509,6 @@ public class Plot {
      */
     public HashSet<UUID> getLikers() {
         return likers;
-    }
-
-    public void setLikers(HashSet<UUID> likers) {
-        this.likers = likers;
     }
 
     //todo test equals to make sure it is reliable.

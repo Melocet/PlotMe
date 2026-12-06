@@ -1,6 +1,5 @@
 package com.worldcretornica.plotme_core.api;
 
-import com.worldcretornica.plotme_core.utils.DoubleHelper;
 
 public class Vector implements Comparable<Vector> {
 
@@ -92,9 +91,9 @@ public class Vector implements Comparable<Vector> {
 
     @Override
     public int hashCode() {
-        int result = 31 + DoubleHelper.hashCode(this.getX());
-        result = 31 * result + DoubleHelper.hashCode(this.getY());
-        result = 31 * result + DoubleHelper.hashCode(this.getZ());
+        int result = 31 + Double.hashCode(this.getX());
+        result = 31 * result + Double.hashCode(this.getY());
+        result = 31 * result + Double.hashCode(this.getZ());
         return result;
     }
 

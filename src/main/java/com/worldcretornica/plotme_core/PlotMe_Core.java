@@ -95,8 +95,8 @@ public class PlotMe_Core {
             // Final synchronous drain of any plot edits that arrived since the last
             // flush tick. Without this we'd lose them when the connection closes.
             getSqlManager().flushNow();
+            getSqlManager().closeConnection();
         }
-        getSqlManager().closeConnection();
         PlotMeCoreManager.getInstance().getPlotMaps().clear();
         setWorldCurrentlyProcessingExpired(null);
         managers.clear();
@@ -149,8 +149,10 @@ public class PlotMe_Core {
             getSqlManager().flushNow();
         }
         getSqlManager().closeConnection();
-        setupConfigFiles();
+        // Read the file first: setupConfigFiles() saves, and saving the old in-memory copy would
+        // overwrite whatever the admin just edited.
         configFile.reloadFile();
+        setupConfigFiles();
         captions = ResourceBundle.getBundle("messages");
         // Re-cache the color-mode flag so /plotme reload picks up edits.
         useLegacyTexts = getConfig().getBoolean("use-legacy-texts", false);
@@ -192,11 +194,9 @@ public class PlotMe_Core {
         createConfigs();
         // Get the config we will be working with
         FileConfiguration config = getConfig();
-        // Do any config validation
-        if (config.getInt("NbClearSpools") > 20) {
-            getLogger().warning("Having more than 20 clear spools seems drastic, changing to 20");
-            config.set("NbClearSpools", 20);
-        }
+        // Clears are paced by time now (PlotMeSpool), so these two old tuning keys do nothing.
+        config.set("NbClearSpools", null);
+        config.set("NbBlocksPerClearStep", null);
         //Check if the config doesn't have the worlds section. This should happen only if there is no config file for the plugin already.
         if (!config.contains("worlds")) {
             getServerBridge().loadDefaultConfig(configFile, "worlds.plotworld");
@@ -303,7 +303,7 @@ public class PlotMe_Core {
     }
 
     public void addPlotToClear(Plot plot, ClearReason reason, ICommandSender sender) {
-        getLogger().log(Level.INFO, "plot to clear add {0}", plot.getId());
+        getLogger().log(Level.FINE, "plot to clear add {0}", plot.getId());
         PlotMeSpool.clearList.add(new ClearEntry(plot, reason, sender));
         if (sender != null) {
             sender.sendMessage("§eClearing Plot §b" + plot.getId().getID() + "§r");

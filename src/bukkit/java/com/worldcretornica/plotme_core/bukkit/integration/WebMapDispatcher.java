@@ -2,7 +2,6 @@ package com.worldcretornica.plotme_core.bukkit.integration;
 
 import com.worldcretornica.plotme_core.Plot;
 import com.worldcretornica.plotme_core.PlotMe_Core;
-import com.worldcretornica.plotme_core.api.event.PlotDisposeEvent;
 import com.worldcretornica.plotme_core.api.event.PlotLoadEvent;
 import com.worldcretornica.plotme_core.api.event.eventbus.Order;
 import com.worldcretornica.plotme_core.api.event.eventbus.Subscribe;
@@ -51,9 +50,11 @@ public class WebMapDispatcher {
         for (WebMapHook h : hooks) h.addMarker(plot);
     }
 
-    @Subscribe(order = Order.LATE)
-    public void onPlotDispose(PlotDisposeEvent event) {
-        Plot plot = event.getPlot();
+    /**
+     * Called by PlotMeCoreManager#deletePlot, so every way a plot goes (dispose, reset, expiry,
+     * /plotme inactive, move) takes its marker along, and a cancelled or unpaid dispose doesn't.
+     */
+    public void remove(Plot plot) {
         for (WebMapHook h : hooks) h.removeMarker(plot);
     }
 }

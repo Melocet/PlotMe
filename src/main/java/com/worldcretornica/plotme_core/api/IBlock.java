@@ -19,8 +19,6 @@ public interface IBlock {
 
     String getBiome();
 
-    void setBiome(Biome plains);
-
     Material getType();
 
     void setType(Material material, boolean applyPhysics);

@@ -39,15 +39,44 @@ class PlotMeWorldEdit extends AbstractDelegateExtent {
         this.actorId = actor.getUniqueId();
         this.player = api.getServerBridge().getPlayer(actorId);
         this.world = world;
+        this.everywhere = player != null && manager.isPlayerIgnoringWELimit(player);
     }
+
+    /** Worked out once per edit: the answer can't change while one edit runs. */
+    private final boolean everywhere;
+    /**
+     * Decisions per block column (x, z): plot lookups, membership and the owner-online check run
+     * once per column instead of once per block, which matters for a big //set.
+     */
+    private final java.util.HashMap<Long, Boolean> columns = new java.util.HashMap<>();
+    private long lastColumn = Long.MIN_VALUE;
+    private boolean lastAnswer;
 
     private boolean mayEdit(int x, int y, int z) {
         if (player == null) {
             return false;
         }
-        if (manager.isPlayerIgnoringWELimit(player)) {
+        if (everywhere) {
             return true;
         }
+        long key = ((long) x << 32) | (z & 0xFFFFFFFFL);
+        if (key == lastColumn) {
+            return lastAnswer;
+        }
+        Boolean known = columns.get(key);
+        if (known == null) {
+            if (columns.size() >= 65_536) {
+                columns.clear(); // huge selections: keep memory bounded, the plot lookups stay cheap enough
+            }
+            known = decide(x, y, z);
+            columns.put(key, known);
+        }
+        lastColumn = key;
+        lastAnswer = known;
+        return known;
+    }
+
+    private boolean decide(int x, int y, int z) {
         Plot plot = manager.getPlotOrMergedRoad(new Location(world, x, y, z));
         if (plot == null) {
             return false;

@@ -106,45 +106,6 @@ public class DefaultPlotManager extends AbstractGenManager {
         }
     }
 
-    @Override
-    public void fillMiddleRoad(PlotId id1, PlotId id2) {
-        Vector bottomPlot1 = getPlotBottomLoc(id1);
-        Vector topPlot1    = getPlotTopLoc(id1);
-        Vector bottomPlot2 = getPlotBottomLoc(id2);
-        Vector topPlot2    = getPlotTopLoc(id2);
-
-        int height = getGroundHeight();
-        BlockData floor = MaterialParser.parseBlockData(
-                wgc.getString(DefaultWorldConfigPath.PLOT_FLOOR_BLOCK.key(), "2"));
-        BlockData fill = MaterialParser.parseBlockData(
-                wgc.getString(DefaultWorldConfigPath.FILL_BLOCK.key(), "3"));
-
-        int minX = Math.min(topPlot1.getBlockX(),    topPlot2.getBlockX());
-        int maxX = Math.max(bottomPlot1.getBlockX(), bottomPlot2.getBlockX());
-        int minZ = Math.min(topPlot1.getBlockZ(),    topPlot2.getBlockZ());
-        int maxZ = Math.max(bottomPlot1.getBlockZ(), bottomPlot2.getBlockZ());
-
-        World w = ((BukkitWorld) world).getWorld();
-        int topY = w.getMaxHeight();
-
-        for (int x = minX; x <= maxX; x++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                for (int y = height; y < topY; y++) {
-                    if (y >= (height + 1)) {
-                        w.getBlockAt(x, y, z).setType(Material.AIR, false);
-                    } else if (y == height) {
-                        // Top surface -> plot floor (grass).
-                        w.getBlockAt(x, y, z).setBlockData(floor, false);
-                    } else {
-                        // Deep column -> regular fill (dirt) so the merged
-                        // corner column matches the rest of the plot.
-                        w.getBlockAt(x, y, z).setBlockData(fill, false);
-                    }
-                }
-            }
-        }
-    }
-
     /**
      * Clear the central path-width x path-width square where four roads meet
      * in a 2x2 merged cluster. {@link #fillRoad} only handles edge-to-edge
@@ -425,7 +386,8 @@ public class DefaultPlotManager extends AbstractGenManager {
     @Override
     public void setSellerDisplay(PlotId id, String line1, String line2, String line3, String line4) {
         removeSellerDisplay(id);
-        Location pillar = new Location(world, bottomX(id) - 1, getGroundHeight() + 1, bottomZ(id) - 1);
+        Vector corner = getPlotBottomLoc(id);
+        Location pillar = new Location(world, corner.getBlockX() - 1, getGroundHeight() + 1, corner.getBlockZ() - 1);
         Vector signPos = pillar.add(-1, 0, 0).getVector();
         // For-sale palette is intentionally contrasting from the owner sign so
         // a player can tell at a glance whether a plot is claimed or listed:
@@ -530,23 +492,20 @@ public class DefaultPlotManager extends AbstractGenManager {
     public void clear(Vector bottom, Vector top, PlotId plotId, ClearEntry entry) {
         clearEntities(bottom, top);
         World w = ((BukkitWorld) world).getWorld();
-        int minY = w.getMinHeight();
 
         BlockData fillBlock = MaterialParser.parseBlockData(
                 wgc.getString(DefaultWorldConfigPath.FILL_BLOCK.key(), "3"));
         BlockData plotFloorBlock = MaterialParser.parseBlockData(
                 wgc.getString(DefaultWorldConfigPath.PLOT_FLOOR_BLOCK.key(), "2"));
 
-        Set<ChunkCoords> chunks = new HashSet<>();
-        for (int x = bottom.getBlockX(); x <= top.getBlockX(); ++x) {
-            for (int z = bottom.getBlockZ(); z <= top.getBlockZ(); ++z) {
-                chunks.add(new ChunkCoords(x >> 4, z >> 4));
+        // One entry per chunk the plot touches; all of them start loading now, off the main thread.
+        for (int cx = bottom.getBlockX() >> 4; cx <= top.getBlockX() >> 4; ++cx) {
+            for (int cz = bottom.getBlockZ() >> 4; cz <= top.getBlockZ() >> 4; ++cz) {
+                ChunkEntry chunk = new ChunkEntry(w, new ChunkCoords(cx, cz), bottom, top,
+                        fillBlock, plotFloorBlock, getGroundHeight());
+                chunk.prepare();
+                entry.chunkqueue.add(chunk);
             }
-        }
-        for (ChunkCoords chunk : chunks) {
-            Vector min = new Vector(chunk.x() << 4, minY, chunk.z() << 4);
-            entry.chunkqueue.add(new ChunkEntry(chunk, entry, min,
-                    fillBlock, plotFloorBlock, getGroundHeight()));
         }
     }
 

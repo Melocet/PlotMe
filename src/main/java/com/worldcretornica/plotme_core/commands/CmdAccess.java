@@ -83,12 +83,11 @@ public class CmdAccess extends PlotCommand {
         // Persist the fine-grained level via plot metadata, then mirror to legacy membership
         // so listeners that still use Plot.isMember(...) continue to see the player.
         plot.setPlotProperty("plotme_core_access", targetKey, level.name());
-        // Legacy mapping: BUILD/MANAGE behave like TRUSTED (the higher legacy tier the
-        // existing listener treats as "trusted even when owner offline"); CONTAINER/INTERACT
-        // behave like ALLOWED.
+        // Legacy mapping for the listeners: ALLOWED builds at any time, TRUSTED only while the
+        // owner is online. BUILD/MANAGE get the full tier, CONTAINER/INTERACT the limited one.
         Plot.AccessLevel legacy = level.includes(AccessLevel.BUILD)
-                ? Plot.AccessLevel.TRUSTED
-                : Plot.AccessLevel.ALLOWED;
+                ? Plot.AccessLevel.ALLOWED
+                : Plot.AccessLevel.TRUSTED;
         plot.addMember(targetKey, legacy);
         plot.removeDenied(targetKey);
         plugin.getSqlManager().savePlot(plot);

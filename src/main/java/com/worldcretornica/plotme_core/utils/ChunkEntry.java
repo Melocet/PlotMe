@@ -1,161 +1,175 @@
 package com.worldcretornica.plotme_core.utils;
 
-import com.worldcretornica.plotme_core.api.IWorld;
 import com.worldcretornica.plotme_core.api.Vector;
-import com.worldcretornica.plotme_core.bukkit.api.BukkitWorld;
 import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * One chunk's worth of plot-clear work, scheduled via PlotMeSpool so that
- * large plots don't lag a single tick. Per chunk we reset every block
- * inside the plot's interior to the generator's default pattern (fill
- * below the road, plot floor at road height, air above). Border blocks
- * (walls and neighbour-plot edges) are left untouched.
+ * One chunk's share of a plot clear, driven by PlotMeSpool a few milliseconds per tick. Every
+ * block inside the plot's interior is reset to the generator pattern: fill below the road, plot
+ * floor at road height, air above. Walls and neighbouring plots are never touched.
  *
- * Note: the original implementation called World#regenerateChunk and then
- * restored a snapshot of the border blocks. Paper 1.21 dropped support
- * for regenerateChunk (throws UnsupportedOperationException), so this
- * class now does a direct, bounded reset instead.
- *
- * Performance notes:
- *  - The Bukkit {@link Chunk} handle and world Y bounds are resolved once
- *    in the constructor so the hot loop does no extra wrapper allocations
- *    or lookups.
- *  - {@code setBlockData(data, false)} is called with applyPhysics=false to
- *    skip the per-block update cascade (lighting/redstone) that dominates
- *    the cost of a naive {@code world.getBlockAt(...).setBlockData(...)}.
- *  - Block fetches go through {@code chunk.getBlock(rx, y, rz)} which uses
- *    chunk-relative coordinates and avoids the world-level chunk lookup
- *    that {@code world.getBlockAt} does on every call.
- *  - {@link IWorld#refreshChunk} is called exactly once at the end so
- *    clients only see one resend per chunk.
+ * <p>Why it is fast:
+ * <ul>
+ *   <li>The chunk is loaded asynchronously ({@link #prepare}) and held by a plugin ticket, so a
+ *       clear far from any player never stalls the main thread on disk I/O.</li>
+ *   <li>Reads go through one {@link ChunkSnapshot} (plain palette lookups, no Block objects).
+ *       A 16-high section that is all air and lies above the floor is skipped in one check, so
+ *       the empty sky over a plot costs almost nothing.</li>
+ *   <li>Only blocks that are actually wrong are written, with physics off. The server sends those
+ *       changes to clients in its normal batched block-update packets, so no chunk resend.</li>
+ * </ul>
+ * Snapshot reads stay valid while the clear runs because the plot is locked: nobody but this
+ * class changes blocks in its interior.
  */
 public class ChunkEntry {
 
-    private final ChunkCoords chunkCoords;
-    private final IWorld world;
-    private final World bukkitWorld;
-    private final Chunk chunk;
+    private static final Plugin PLUGIN = JavaPlugin.getProvidingPlugin(ChunkEntry.class);
 
-    private final int chunkMinX;
-    private final int chunkMinZ;
+    private final World world;
+    private final int cx;
+    private final int cz;
 
-    private final int interiorMinX;
-    private final int interiorMaxX;
-    private final int interiorMinZ;
-    private final int interiorMaxZ;
+    private final int minX;
+    private final int maxX;
+    private final int minZ;
+    private final int maxZ;
 
     private final int minY;
     private final int maxY;
+    private final int minSection;
 
-    private final BlockData fillBlock;
-    private final BlockData plotFloorBlock;
-    private final BlockData air;
-    private final int roadHeight;
+    private final BlockData fill;
+    private final BlockData floor;
+    private final BlockData air = Material.AIR.createBlockData();
+    private final boolean fillExact;
+    private final boolean floorExact;
+    private final int floorY;
 
-    /** Cached worst-case block count for tick-budget accounting. */
-    private final int estimatedBlocks;
+    private boolean prepared;
+    private Chunk chunk;
+    private ChunkSnapshot snapshot;
+    /** Bottom of the next section to clear; the chunk is done once it reaches maxY. */
+    private int nextY;
 
-    public ChunkEntry(ChunkCoords chunk, ClearEntry entry, Vector min,
-                      BlockData fillBlock, BlockData plotFloorBlock, int roadHeight) {
-        this.chunkCoords = chunk;
-        this.world = entry.getPlot().getWorld();
-        this.bukkitWorld = ((BukkitWorld) world).getWorld();
-        this.chunk = bukkitWorld.getChunkAt(chunk.x(), chunk.z());
-
-        this.chunkMinX = min.getBlockX();
-        this.chunkMinZ = min.getBlockZ();
-
-        Vector bottom = entry.getPlot().getPlotBottomLoc();
-        Vector top = entry.getPlot().getPlotTopLoc();
-        // Clamp the interior to the bounds of this chunk so we can compute
-        // the work size up-front and skip the per-block range check.
-        this.interiorMinX = Math.max(bottom.getBlockX(), chunkMinX);
-        this.interiorMaxX = Math.min(top.getBlockX(), chunkMinX + 15);
-        this.interiorMinZ = Math.max(bottom.getBlockZ(), chunkMinZ);
-        this.interiorMaxZ = Math.min(top.getBlockZ(), chunkMinZ + 15);
-
-        this.minY = bukkitWorld.getMinHeight();
-        this.maxY = bukkitWorld.getMaxHeight();
-
-        this.fillBlock = fillBlock;
-        this.plotFloorBlock = plotFloorBlock;
-        this.air = Material.AIR.createBlockData();
-        this.roadHeight = roadHeight;
-
-        int width  = Math.max(0, interiorMaxX - interiorMinX + 1);
-        int depth  = Math.max(0, interiorMaxZ - interiorMinZ + 1);
-        int height = Math.max(0, (maxY - 1) - (minY + 1) + 1);
-        this.estimatedBlocks = width * depth * height;
+    public ChunkEntry(World world, ChunkCoords coords, Vector plotBottom, Vector plotTop,
+                      BlockData fill, BlockData floor, int floorY) {
+        this.world = world;
+        this.cx = coords.x();
+        this.cz = coords.z();
+        int chunkMinX = cx << 4;
+        int chunkMinZ = cz << 4;
+        this.minX = Math.max(plotBottom.getBlockX(), chunkMinX);
+        this.maxX = Math.min(plotTop.getBlockX(), chunkMinX + 15);
+        this.minZ = Math.max(plotBottom.getBlockZ(), chunkMinZ);
+        this.maxZ = Math.min(plotTop.getBlockZ(), chunkMinZ + 15);
+        this.minY = world.getMinHeight();
+        this.maxY = world.getMaxHeight();
+        this.minSection = minY >> 4;
+        this.fill = fill;
+        this.floor = floor;
+        this.fillExact = hasState(fill);
+        this.floorExact = hasState(floor);
+        this.floorY = floorY;
+        this.nextY = minY + 1; // the bedrock floor stays
     }
 
-    /**
-     * @return rough upper bound on the number of {@code setBlockData}
-     *         calls this entry will issue. Used by {@link
-     *         com.worldcretornica.plotme_core.PlotMeSpool} to budget how
-     *         many entries to drain per tick.
-     */
-    public int getEstimatedBlocks() {
-        return estimatedBlocks;
+    /** True when the block has properties (slab half, log axis, snowy...) worth comparing. */
+    private static boolean hasState(BlockData data) {
+        return !data.getAsString().equals(data.getMaterial().getKey().toString());
     }
 
-    /** Next Y level to clear; the chunk is done once it reaches maxY. */
-    private int nextY = Integer.MIN_VALUE;
+    private boolean empty() {
+        return minX > maxX || minZ > maxZ;
+    }
 
-    /** Y levels cleared per step: one 16-high section of this chunk's columns. */
-    private static final int SLICE = 16;
-
-    /** Clears the whole chunk in one go. */
-    public void run() {
-        while (!step(Long.MAX_VALUE)) {
-            // keep going
+    /** Holds the chunk with a ticket and starts loading it off the main thread. Main thread only. */
+    public void prepare() {
+        if (prepared || empty()) {
+            return;
         }
+        prepared = true;
+        world.addPluginChunkTicket(cx, cz, PLUGIN);
+        world.getChunkAtAsync(cx, cz);
+    }
+
+    /** False while the chunk is still loading; the spool waits for the next tick then. */
+    public boolean ready() {
+        return empty() || world.isChunkLoaded(cx, cz);
     }
 
     /**
-     * Clears 16-high slices until the chunk is done or {@code deadline} (System.nanoTime) has
-     * passed, always at least one slice. Blocks that already hold the right block are only read,
-     * not written, so the empty sky above a plot costs little.
+     * Clears sections until the chunk is done or {@code deadline} (System.nanoTime) has passed,
+     * always at least one section. Call only when {@link #ready()}.
      *
      * @return true when the chunk is finished
      */
     public boolean step(long deadline) {
-        if (interiorMinX > interiorMaxX || interiorMinZ > interiorMaxZ) {
-            return true; // nothing of the plot is in this chunk
+        if (empty()) {
+            return true;
         }
-        if (nextY == Integer.MIN_VALUE) {
-            if (!chunk.isLoaded()) {
-                chunk.load();
-            }
-            nextY = minY + 1; // the bedrock floor stays
+        if (chunk == null) {
+            prepare();
+            chunk = world.getChunkAt(cx, cz);
+            snapshot = chunk.getChunkSnapshot(false, false, false);
         }
-        final int floorY = roadHeight;
         do {
-            int top = Math.min(nextY + SLICE, maxY);
-            for (int y = nextY; y < top; ++y) {
-                BlockData target = y < floorY ? fillBlock : (y == floorY ? plotFloorBlock : air);
-                Material want = target.getMaterial();
-                boolean exact = y <= floorY; // ground must match fully (slab halves, log axes); sky only needs to be air
-                for (int wx = interiorMinX; wx <= interiorMaxX; ++wx) {
-                    int rx = wx - chunkMinX;
-                    for (int wz = interiorMinZ; wz <= interiorMaxZ; ++wz) {
-                        Block block = chunk.getBlock(rx, y, wz - chunkMinZ);
-                        if (block.getType() != want || (exact && !block.getBlockData().equals(target))) {
-                            block.setBlockData(target, false);
-                        }
-                    }
-                }
+            int top = Math.min(((nextY >> 4) + 1) << 4, maxY); // end of this section
+            if (!(nextY > floorY && snapshot.isSectionEmpty((nextY >> 4) - minSection))) {
+                clearSlice(nextY, top);
             }
             nextY = top;
         } while (nextY < maxY && System.nanoTime() < deadline);
         if (nextY >= maxY) {
-            world.refreshChunk(chunkCoords.x(), chunkCoords.z());
+            finish();
             return true;
         }
         return false;
+    }
+
+    private void clearSlice(int fromY, int toY) {
+        for (int y = fromY; y < toY; ++y) {
+            BlockData target;
+            boolean exact;
+            if (y < floorY) {
+                target = fill;
+                exact = fillExact;
+            } else if (y == floorY) {
+                target = floor;
+                exact = floorExact;
+            } else {
+                target = air;
+                exact = false;
+            }
+            Material want = target.getMaterial();
+            for (int x = minX; x <= maxX; ++x) {
+                int rx = x & 15;
+                for (int z = minZ; z <= maxZ; ++z) {
+                    int rz = z & 15;
+                    Material have = snapshot.getBlockType(rx, y, rz);
+                    boolean ok = exact
+                            ? have == want && snapshot.getBlockData(rx, y, rz).equals(target)
+                            : have == want || (want.isAir() && have.isAir()); // cave air is fine too
+                    if (!ok) {
+                        chunk.getBlock(rx, y, rz).setBlockData(target, false);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Lets the chunk go again. Safe to call more than once. */
+    public void finish() {
+        if (prepared) {
+            prepared = false;
+            world.removePluginChunkTicket(cx, cz, PLUGIN);
+        }
+        snapshot = null;
+        chunk = null;
     }
 }

@@ -6,7 +6,7 @@ WorldCretornica/PlotMe-Core, modernized for current Minecraft and merged
 with the (also abandoned) PlotMe-DefaultGenerator so the whole plot system
 ships as a single jar.
 
-Status: **v1.0.3** (Paper 1.21.4+ / Java 21). See [Releases](https://github.com/Melocet/PlotMe/releases) for the full changelog.
+Status: **v1.0.4** (Paper 1.21.4+ / Java 21). See [Releases](https://github.com/Melocet/PlotMe/releases) for the full changelog.
 
 Features
 --------
@@ -19,6 +19,9 @@ Features
 - `/plotme inactive [days] [radius]`: plots whose owner hasn't been on for a
   while, nearest first, with a confirmed bulk reset; `/plotme info` shows when
   the owner was last seen
+- `/plotme clear` and resets run a few milliseconds per tick with chunks loaded
+  off the main thread, so clearing a fully built plot doesn't lag the server
+- `/plotme move` swaps two plots' blocks and biomes (needs WorldEdit)
 - Web-map markers for **BlueMap** and **squaremap** (facade pattern, both
   hooks auto-disable cleanly when the backing plugin isn't installed)
 - Colorized chat with `[PlotMe]` prefix; legacy plain-text mode via

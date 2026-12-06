@@ -53,11 +53,6 @@ public class BukkitBlock implements IBlock {
     }
 
     @Override
-    public void setBiome(Biome biome) {
-        block.setBiome(biome);
-    }
-
-    @Override
     public Material getType() {
         return block.getType();
     }

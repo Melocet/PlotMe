@@ -33,53 +33,34 @@ public abstract class AbstractGenManager implements IPlotMe_GeneratorManager {
     protected final ConfigurationSection wgc;
     protected final IWorld world;
 
+    /**
+     * The world's geometry, read once: it can't change while the world exists (the terrain was
+     * generated with it), and these are asked for on every block event.
+     */
+    private final int plotSize;
+    private final int groundHeight;
+    private final int pathWidth;
+
     protected AbstractGenManager(ConfigurationSection wgc, IWorld world) {
         this.wgc = wgc;
         this.world = world;
+        this.plotSize = wgc.getInt(DefaultWorldConfigPath.PLOT_SIZE.key(), 32);
+        this.groundHeight = wgc.getInt(DefaultWorldConfigPath.GROUND_LEVEL.key(), 64);
+        this.pathWidth = wgc.getInt(DefaultWorldConfigPath.PATH_WIDTH.key(), 7);
     }
 
     @Override
     public int getPlotSize() {
-        return wgc.getInt(DefaultWorldConfigPath.PLOT_SIZE.key(), 32);
+        return plotSize;
     }
 
     @Override
     public int getGroundHeight() {
-        return wgc.getInt(DefaultWorldConfigPath.GROUND_LEVEL.key(), 64);
+        return groundHeight;
     }
 
     protected int getPathWidth() {
-        return wgc.getInt(DefaultWorldConfigPath.PATH_WIDTH.key(), 7);
-    }
-
-    @Override
-    public int bottomX(PlotId id) {
-        return getPlotBottomLoc(id).getBlockX();
-    }
-
-    @Override
-    public int bottomZ(PlotId id) {
-        return getPlotBottomLoc(id).getBlockZ();
-    }
-
-    @Override
-    public int topX(PlotId id) {
-        return getPlotTopLoc(id).getBlockX();
-    }
-
-    @Override
-    public int topZ(PlotId id) {
-        return getPlotTopLoc(id).getBlockZ();
-    }
-
-    @Override
-    public Vector getBottom(PlotId id) {
-        return getPlotBottomLoc(id);
-    }
-
-    @Override
-    public Vector getTop(PlotId id) {
-        return getPlotTopLoc(id);
+        return pathWidth;
     }
 
     @Override
@@ -132,46 +113,27 @@ public abstract class AbstractGenManager implements IPlotMe_GeneratorManager {
 
     @Override
     public void clearEntities(Vector bottom, Vector top) {
-        for (IEntity entity : world.getEntities()) {
-            int x = entity.getLocation().getBlockX();
-            int z = entity.getLocation().getBlockZ();
-            if (x >= bottom.getBlockX() && x <= top.getBlockX()
-                    && z >= bottom.getBlockZ() && z <= top.getBlockZ()) {
-                if (!(entity instanceof IPlayer)) {
-                    entity.remove();
-                }
-            }
+        // Only the plot's own area, looked up through the entity sections, not every entity in
+        // the world. The box covers whole blocks, top and bottom inclusive.
+        World w = ((BukkitWorld) world).getWorld();
+        org.bukkit.util.BoundingBox box = new org.bukkit.util.BoundingBox(
+                bottom.getBlockX(), w.getMinHeight(), bottom.getBlockZ(),
+                top.getBlockX() + 1, w.getMaxHeight(), top.getBlockZ() + 1);
+        for (org.bukkit.entity.Entity entity : w.getNearbyEntities(box, e -> !(e instanceof Player)
+                && e.getLocation().getBlockX() >= bottom.getBlockX() && e.getLocation().getBlockX() <= top.getBlockX()
+                && e.getLocation().getBlockZ() >= bottom.getBlockZ() && e.getLocation().getBlockZ() <= top.getBlockZ())) {
+            entity.remove();
         }
-    }
-
-    @Override
-    public void refreshPlotChunks(PlotId id) {
-        Vector bottom = getPlotBottomLoc(id);
-        Vector top = getPlotTopLoc(id);
-        int minCX = bottom.getBlockX() >> 4;
-        int maxCX = top.getBlockX() >> 4;
-        int minCZ = bottom.getBlockZ() >> 4;
-        int maxCZ = top.getBlockZ() >> 4;
-        for (int cx = minCX; cx <= maxCX; cx++) {
-            for (int cz = minCZ; cz <= maxCZ; cz++) {
-                world.refreshChunk(cx, cz);
-            }
-        }
-    }
-
-    @Override
-    public boolean isBlockInPlot(PlotId id, Vector location) {
-        int x = location.getBlockX();
-        int z = location.getBlockZ();
-        Vector bottom = getPlotBottomLoc(id);
-        Vector top = getPlotTopLoc(id);
-        return x >= bottom.getBlockX() && x <= top.getBlockX()
-                && z >= bottom.getBlockZ() && z <= top.getBlockZ();
     }
 
     @Override
     public boolean movePlot(PlotId idFrom, PlotId idTo) {
-        return false; // optional feature, not implemented in the merged port
+        // The block swap needs WorldEdit; without it the command says it can't move plots.
+        if (!org.bukkit.Bukkit.getPluginManager().isPluginEnabled("WorldEdit")) {
+            return false;
+        }
+        return WorldEditSwap.swap(((BukkitWorld) world).getWorld(),
+                getPlotBottomLoc(idFrom), getPlotTopLoc(idFrom), getPlotBottomLoc(idTo), getPlotTopLoc(idTo));
     }
 
     @Override
