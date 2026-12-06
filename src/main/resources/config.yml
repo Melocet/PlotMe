@@ -5,6 +5,15 @@
 # see plain text -- this matches PlotMe's pre-color behavior.
 use-legacy-texts: false
 
+# The tag in front of every PlotMe chat line ('&' color codes). The classic 2012 look is "&9[PlotMe]&r ".
+# Any message can be changed too: put the lines to change, copied from the plugin's messages.properties,
+# in plugins/PlotMe/messages.properties. /plotme reload reads both.
+message-prefix: "&6[&ePlotMe&6]&r "
+# Swaps colors in every PlotMe chat line, built-in or not: color code -> color code. The 2012 look is
+#   message-colors: {b: c, e: '9', a: f, '7': f}
+# (aqua commands and names turn red, yellow labels blue, green and gray text white).
+message-colors: {}
+
 # Looks for a newer PlotMe on Modrinth (on start, then every 6 hours) and tells the console and
 # plotme.admin players. Nothing else is sent; false turns it off.
 update-check: true

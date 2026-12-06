@@ -14,9 +14,15 @@ import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.MissingResourceException;
+import java.util.Properties;
 import java.util.ResourceBundle;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -34,6 +40,12 @@ public class PlotMe_Core {
     //Caption and Config File.
     private ConfigAccessor configFile;
     private ResourceBundle captions;
+    /** Lines from the server's own plugins/PlotMe/messages.properties: they win over the built-in ones. */
+    private Properties messageOverrides = new Properties();
+    /** The chat prefix (config message-prefix), color codes translated. */
+    private String messagePrefix = "§6[§ePlotMe§6]§r ";
+    /** Chat color swaps (config message-colors): index = color code char, value = the code to use instead, 0 = keep. */
+    private char[] colorSwaps = new char[128];
     private int spoolTaskId = -1;
     private int expireTaskId = -1;
     // Cached 'use-legacy-texts' flag. When true, the C() helper strips Bukkit
@@ -119,10 +131,10 @@ public class PlotMe_Core {
         // guards against double-registration internally.
         com.worldcretornica.plotme_core.flag.PlotFlagRegistry.ensureDefaultsRegistered();
         configFile = new ConfigAccessor(getServerBridge().getDataFolder(), "config.yml");
-        captions = ResourceBundle.getBundle("messages");
         setupConfigFiles();
         // Cache the color-mode flag now that the config has been written/loaded.
         useLegacyTexts = getConfig().getBoolean("use-legacy-texts", false);
+        loadMessages();
         setupSQL();
         serverBridge.setupHooks();
         // Spool runs every 2 ticks; the spool itself enforces a per-tick
@@ -153,9 +165,9 @@ public class PlotMe_Core {
         // overwrite whatever the admin just edited.
         configFile.reloadFile();
         setupConfigFiles();
-        captions = ResourceBundle.getBundle("messages");
         // Re-cache the color-mode flag so /plotme reload picks up edits.
         useLegacyTexts = getConfig().getBoolean("use-legacy-texts", false);
+        loadMessages();
         setupSQL();
         PlotMeCoreManager.getInstance().getPlotMaps().clear();
 
@@ -261,6 +273,66 @@ public class PlotMe_Core {
         }
     }
 
+    /**
+     * The built-in messages, the server's own overrides (plugins/PlotMe/messages.properties, only
+     * the lines it has; read as UTF-8) and the chat prefix (config message-prefix).
+     */
+    private void loadMessages() {
+        captions = ResourceBundle.getBundle("messages");
+        Properties overrides = new Properties();
+        File file = new File(getServerBridge().getDataFolder(), "messages.properties");
+        if (file.isFile()) {
+            try (Reader in = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+                overrides.load(in);
+                getLogger().info("Using " + overrides.size() + " message(s) from messages.properties");
+            } catch (IOException | IllegalArgumentException ex) {
+                getLogger().log(Level.WARNING, "Could not read messages.properties, using the built-in messages", ex);
+                overrides = new Properties();
+            }
+        }
+        messageOverrides = overrides;
+        messagePrefix = ChatColor.translateAlternateColorCodes('&', getConfig().getString("message-prefix", "&6[&ePlotMe&6]&r "));
+        char[] swaps = new char[128];
+        org.bukkit.configuration.ConfigurationSection colors = getConfig().getConfigurationSection("message-colors");
+        if (colors != null) {
+            for (String from : colors.getKeys(false)) {
+                String to = colors.getString(from, "");
+                char f = from.length() == 1 ? Character.toLowerCase(from.charAt(0)) : 0;
+                char t = to.length() == 1 ? Character.toLowerCase(to.charAt(0)) : 0;
+                if (ChatColor.getByChar(f) != null && ChatColor.getByChar(t) != null) {
+                    swaps[f] = t;
+                } else {
+                    getLogger().warning("message-colors: '" + from + "': '" + to + "' is not a pair of color codes (0-9, a-f, k-o, r)");
+                }
+            }
+        }
+        colorSwaps = swaps;
+    }
+
+    /** {@code message} with the message-colors swaps applied to its section-sign color codes. */
+    public String swapColors(String message) {
+        char[] swaps = colorSwaps;
+        if (message == null || message.indexOf('§') < 0) {
+            return message;
+        }
+        char[] out = message.toCharArray();
+        for (int i = 0; i + 1 < out.length; i++) {
+            if (out[i] == '§') {
+                char c = Character.toLowerCase(out[i + 1]);
+                if (c < 128 && swaps[c] != 0) {
+                    out[i + 1] = swaps[c];
+                }
+                i++;
+            }
+        }
+        return new String(out);
+    }
+
+    /** The chat prefix in front of every PlotMe line (config message-prefix, colors translated). */
+    public String getMessagePrefix() {
+        return messagePrefix;
+    }
+
     public String C(String caption, Object... args) {
         ResourceBundle bundle = captions;
         if (bundle == null) {
@@ -268,11 +340,13 @@ public class PlotMe_Core {
             captions = bundle;
         }
 
-        String string;
-        try {
-            string = bundle.getString(caption);
-        } catch (MissingResourceException ex) {
-            return "[Missing caption \"" + caption + "\". Please report this to the author of PlotMe.]";
+        String string = messageOverrides.getProperty(caption);
+        if (string == null) {
+            try {
+                string = bundle.getString(caption);
+            } catch (MissingResourceException ex) {
+                return "[Missing caption \"" + caption + "\". Please report this to the author of PlotMe.]";
+            }
         }
 
         String formatted = MessageFormat.format(string, args);

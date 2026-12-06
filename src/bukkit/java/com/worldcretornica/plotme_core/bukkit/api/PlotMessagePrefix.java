@@ -18,8 +18,9 @@ import com.worldcretornica.plotme_core.PlotMe_Core;
  * cached on {@link PlotMe_Core}:
  * <ul>
  *   <li>Legacy mode: plain {@code "[PlotMe] "} with no color codes.</li>
- *   <li>Default mode: {@code "§6[§ePlotMe§6]§r "} -- orange brackets, yellow
- *   text, reset trailing color so the actual message keeps its own colors.</li>
+ *   <li>Default mode: the config's {@code message-prefix}, by default
+ *   {@code "§6[§ePlotMe§6]§r "} -- orange brackets, yellow text, reset trailing
+ *   color so the actual message keeps its own colors.</li>
  * </ul>
  *
  * <p>Multi-line messages (containing {@code \n}) are prefixed on every line
@@ -51,6 +52,9 @@ final class PlotMessagePrefix {
         // (literal "§c" strings in commands bypass C()'s strip step).
         if (isLegacyMode()) {
             message = stripColorCodes(message);
+        } else if (PlotMe_Core.getInstance() != null) {
+            // the server's own palette (message-colors), before the prefix keeps its own colors
+            message = PlotMe_Core.getInstance().swapColors(message);
         }
         if (alreadyPrefixed(message)) {
             return message;
@@ -86,7 +90,11 @@ final class PlotMessagePrefix {
 
     /** Picks the active prefix based on the cached legacy-texts flag. */
     private static String currentPrefix() {
-        return isLegacyMode() ? LEGACY_PREFIX : COLORED_PREFIX;
+        if (isLegacyMode()) {
+            return LEGACY_PREFIX;
+        }
+        PlotMe_Core plugin = PlotMe_Core.getInstance();
+        return plugin == null ? COLORED_PREFIX : plugin.getMessagePrefix();
     }
 
     /** True when use-legacy-texts is on (plain text mode). */
@@ -137,6 +145,8 @@ final class PlotMessagePrefix {
         if (message.startsWith("&6[&ePlotMe&6]")) {
             return true;
         }
-        return false;
+        // The configured prefix (message-prefix), whatever its colors
+        String custom = currentPrefix().stripTrailing();
+        return !custom.isEmpty() && message.startsWith(custom);
     }
 }

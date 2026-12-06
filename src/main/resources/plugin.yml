@@ -140,8 +140,6 @@ permissions:
       description: Gives the setowner command
     plotme.admin.move:
       description: Gives the move command
-    plotme.weanywhere:
-      description: Gives the weanywhere command
     plotme.admin.list:
       description: Gives the list command for any players
     plotme.admin.sell:
