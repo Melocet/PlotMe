@@ -6,7 +6,7 @@ WorldCretornica/PlotMe-Core, modernized for current Minecraft and merged
 with the (also abandoned) PlotMe-DefaultGenerator so the whole plot system
 ships as a single jar.
 
-Status: **v2.0.0** (Paper 1.21.4+ / Java 21). See [Releases](https://github.com/Melocet/PlotMe/releases) for the full changelog.
+Status: **v2.0.1** (Paper 1.21.4+ / Java 21). See [Releases](https://github.com/Melocet/PlotMe/releases) for the full changelog.
 
 Features
 --------
