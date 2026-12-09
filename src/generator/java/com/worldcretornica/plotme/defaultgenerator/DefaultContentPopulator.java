@@ -1,5 +1,6 @@
 package com.worldcretornica.plotme.defaultgenerator;
 
+import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.generator.BlockPopulator;
@@ -48,6 +49,10 @@ public class DefaultContentPopulator extends BlockPopulator {
 
                 boolean modZ = valz < plotSize;
 
+                // generateNoise() normally lays the bedrock, but Paper 26.4 never calls it
+                if (region.isInRegion(x, worldInfo.getMinHeight(), z)) {
+                    region.setType(x, worldInfo.getMinHeight(), z, Material.BEDROCK);
+                }
                 for (int y = worldInfo.getMinHeight() + 1; y <= roadHeight; y++) {
                     if (!region.isInRegion(x, y, z)) {
                         continue;
