@@ -1,5 +1,6 @@
 package com.worldcretornica.plotme.defaultgenerator;
 
+import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.generator.BlockPopulator;
@@ -30,6 +31,20 @@ public class DefaultRoadPopulator extends BlockPopulator {
 
         int xx = chunkX << 4;
         int zz = chunkZ << 4;
+
+        // Paper 26.4 builds vanilla terrain under a custom generator whatever shouldGenerateNoise()
+        // says, and never calls generateNoise(). Below the road the content populator fills every
+        // block; above it everything has to go (this runs first, the walls come after).
+        int maxY = worldInfo.getMaxHeight();
+        for (int x = xx; x < xx + 16; x++) {
+            for (int z = zz; z < zz + 16; z++) {
+                for (int y = roadHeight + 1; y < maxY; y++) {
+                    if (region.isInRegion(x, y, z) && !region.getType(x, y, z).isAir()) {
+                        region.setType(x, y, z, Material.AIR);
+                    }
+                }
+            }
+        }
 
         double size = plotSize + pathSize;
         double n1, n2, n3;

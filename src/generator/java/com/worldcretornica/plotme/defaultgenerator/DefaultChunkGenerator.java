@@ -116,6 +116,11 @@ public class DefaultChunkGenerator extends ChunkGenerator {
         int top   = roadHeight + 2;
         BlockData bedrock = Material.BEDROCK.createBlockData();
 
+        // Paper 26.4 runs the vanilla noise for custom generators even when shouldGenerateNoise() is
+        // false, so this chunk may already hold vanilla terrain: clear it above the road (the loop
+        // below only places walls on the layer above the road).
+        chunkData.setRegion(0, roadHeight + 1, 0, 16, worldInfo.getMaxHeight(), 16, Material.AIR);
+
         for (int x = 0; x < 16; x++) {
             int valx = (cx << 4) + x;
             for (int z = 0; z < 16; z++) {
